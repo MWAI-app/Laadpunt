@@ -8,15 +8,17 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
 <style>
 /* VOICE: nuchter instrument voor onderweg; één blik moet genoeg zijn
    IDEA: snelwegbewegwijzering die je route uitrolt als een metrolijn
    PICTURE: het routelint zelf: laadstations op hun km-positie rond je laaddoel
    COLOUR+TYPE: snelwegblauw, wit, signaalgeel; Overpass (Highway Gothic-familie)
    LAYOUT: één kolom, invoer boven, lint eronder, tikvlakken van 44px+ */
-:root{color-scheme:light;--sign:#1553a8;--signd:#0f428a;--yel:#ffcf1f;--bg:#eef2f7;--card:#fff;--ink:#0d1726;--mut:#566579;--line:#d3dce8;--chip:#eaf0f8;--ok:#0b7a43;--bad:#b42318;--badbg:#fdecea;--soft:#e3ecfa}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--sign:#2f6fd0;--signd:#0d2f63;--bg:#0b1220;--card:#131d30;--ink:#e9eef6;--mut:#97a6ba;--line:#26354d;--chip:#1b2840;--ok:#56d394;--bad:#ff8f85;--badbg:#3a1d1d;--soft:#17294a}}
-:root[data-theme=dark]{color-scheme:dark;--sign:#2f6fd0;--signd:#0d2f63;--bg:#0b1220;--card:#131d30;--ink:#e9eef6;--mut:#97a6ba;--line:#26354d;--chip:#1b2840;--ok:#56d394;--bad:#ff8f85;--badbg:#3a1d1d;--soft:#17294a}
+:root{color-scheme:light;--soon:#9a5800;--sign:#1553a8;--signd:#0f428a;--yel:#ffcf1f;--bg:#eef2f7;--card:#fff;--ink:#0d1726;--mut:#566579;--line:#d3dce8;--chip:#eaf0f8;--ok:#0b7a43;--bad:#b42318;--badbg:#fdecea;--soft:#e3ecfa}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--soon:#ffb44d;--sign:#2f6fd0;--signd:#0d2f63;--bg:#0b1220;--card:#131d30;--ink:#e9eef6;--mut:#97a6ba;--line:#26354d;--chip:#1b2840;--ok:#56d394;--bad:#ff8f85;--badbg:#3a1d1d;--soft:#17294a}}
+:root[data-theme=dark]{color-scheme:dark;--soon:#ffb44d;--sign:#2f6fd0;--signd:#0d2f63;--bg:#0b1220;--card:#131d30;--ink:#e9eef6;--mut:#97a6ba;--line:#26354d;--chip:#1b2840;--ok:#56d394;--bad:#ff8f85;--badbg:#3a1d1d;--soft:#17294a}
 *{box-sizing:border-box;min-width:0}
 html{overflow-x:clip}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
@@ -128,6 +130,17 @@ h3{font-size:18px;line-height:1.2;font-weight:800}
 .am{font-size:13px;padding:2px 9px;border-radius:999px;border:1.5px solid var(--line);white-space:nowrap}
 .am.open,.am.yes{border-color:var(--ok);color:var(--ok);font-weight:700}
 .am.closed{opacity:.6;text-decoration:line-through}
+.am.soon{border-color:var(--soon);color:var(--soon);font-weight:700}
+.more{margin-top:10px;background:var(--chip);border:0;border-radius:10px}
+.more summary{min-height:44px;font-size:15px;padding:0 12px}
+.more>:not(summary){margin-inline:12px}
+.more h4{font-size:14px;margin-top:10px;color:var(--mut)}
+.more ul{list-style:none;padding:0;margin-top:2px;margin-bottom:6px}
+.more li{display:grid;padding:6px 0;border-top:1px solid var(--line)}
+.more li span{font-size:14px;color:var(--mut)}
+.more p{font-size:14px;margin-bottom:8px}
+.more>p:first-of-type{margin-top:2px}
+.oh.open,.oh.yes{color:var(--ok)!important;font-weight:700}.oh.soon{color:var(--soon)!important;font-weight:700}.oh.closed{color:var(--bad)!important}
 .nm{font-size:13px;color:var(--mut);margin-top:4px}
 .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 12px;font-size:15px;border-radius:10px;background:var(--sign);color:#fff;font-weight:800;text-decoration:none}
@@ -136,6 +149,18 @@ h3{font-size:18px;line-height:1.2;font-weight:800}
 .gap{display:grid;grid-template-columns:50px 24px minmax(0,1fr);gap:0 10px}
 .gap span{grid-column:3;font-size:13px;color:var(--mut);font-weight:600;padding:0 4px}
 .empty .card{grid-column:3}
+.map{position:relative;z-index:0;height:min(46vh,340px);border-radius:10px;overflow:hidden;background:var(--chip)}
+.map p{padding:14px;color:var(--mut)}
+.leaflet-container{font:14px/1.4 Overpass,system-ui,sans-serif}
+.leaflet-popup-content{font-size:14px;line-height:1.45}
+.mk-goal{background:none;border:0}.mk-goal i{display:block;width:16px;height:16px;margin:2px;background:#ffcf1f;border:3px solid #0d1726;border-radius:3px;transform:rotate(45deg)}
+.mbtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.alts{display:grid;gap:6px;margin-top:8px}
+.alts p{margin-top:2px}
+.alt{display:grid;text-align:left;min-height:48px;padding:7px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--chip);cursor:pointer}
+.alt[aria-pressed=true]{border:2.5px solid var(--sign);background:var(--card)}
+.alt span{font-size:14px;color:var(--mut)}
+button.btn{border:0;cursor:pointer;font-family:inherit}
 footer{margin:22px 0 30px;font-size:13px;color:var(--mut)}
 footer p+p{margin-top:6px}
 @media(max-width:380px){.st,.gap{grid-template-columns:42px 24px minmax(0,1fr);gap:0 8px}.lint::before{left:59px}.km b{font-size:19px}}
@@ -171,6 +196,14 @@ footer p+p{margin-top:6px}
 
  <section id="tripbox" hidden>
   <div class="sum"><b id="tripname"></b><span id="tripmeta"></span></div>
+  <details id="mapd" open>
+   <summary>Kaart <span id="msum">controleer je route</span></summary>
+   <div class="dbody">
+    <div id="map" class="map" role="region" aria-label="Kaart met route, zoekgebied en laders"></div>
+    <div class="mbtns"><button type="button" id="fitroute" class="chip">Hele route</button><button type="button" id="fitwin" class="chip">Zoekgebied</button></div>
+    <div id="alts" class="alts"></div>
+   </div>
+  </details>
   <div class="fig"><svg id="bar" role="img" aria-label="Overzicht van de route met zoekvenster"></svg></div>
   <div class="ctl">
    <div class="ahead">
@@ -192,6 +225,7 @@ footer p+p{margin-top:6px}
     <label class="tog"><input type="checkbox" id="fccs"><span>Alleen CCS (snelladen voor de EQV)</span></label>
     <label class="tog"><input type="checkbox" id="funk"><span>Ook laders met onbekend vermogen</span></label>
     <label class="tog"><input type="checkbox" id="fgar"><span>Parkeergarages vermijden (hefdak)</span></label>
+    <label class="tog"><input type="checkbox" id="fshop"><span>Liefst met echte supermarkt (boodschappen)</span></label>
     <div class="frow"><label class="lab" for="fh">Hoogte van je bus</label><div class="hrow"><input id="fh" type="number" step="0.01" min="1.5" max="3.5" inputmode="decimal"><span>m</span></div></div>
    </div>
   </details>
@@ -213,7 +247,7 @@ footer p+p{margin-top:6px}
  </details>
 
  <footer>
-  <p>Data © OpenStreetMap-bijdragers (ODbL) via Overpass API · routes OSRM (FOSSGIS) · adressen Photon en Nominatim · optioneel Open Charge Map. Bezetting en prijzen zitten niet in deze bronnen.</p>
+  <p>Data © OpenStreetMap-bijdragers (ODbL) via Overpass API · routes OSRM (FOSSGIS) · adressen Photon en Nominatim · kaart Leaflet en CARTO · optioneel Open Charge Map. Bezetting en prijzen zitten niet in deze bronnen.</p>
   <p>Laat de bijrijder bedienen, of gebruik de app vóór vertrek en bij stops.</p>
  </footer>
 </main>
@@ -230,12 +264,15 @@ const OSRM=['https://routing.openstreetmap.de/routed-car','https://router.projec
 const OVP=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
 const FAST_RX=/fastned|ionity|supercharger|tesla|electra|zunder|atlante|ewiva|power ?dot|aral pulse|bp pulse|hypercharger|\bhpc\b|schnelllade|schnellade|snellaad|snellader|ultra ?(fast|snel|schnell)|ladepark|fastcharg|rapid/i;
 const SERVER_RX='fastned|ionity|supercharger|tesla|electra|zunder|atlante|ewiva|powerdot|power dot|pulse|hyper|hpc|schnell|snellaad|ultra|ladepark|fast|rapid|hub';
-const AM=[['toilet','Toilet'],['koffie','Koffie'],['eten','Eten'],['bakker','Bakker'],['super','Supermarkt'],['tank','Tankshop'],['spelen','Speeltuin'],['groen','Groen']];
-const NEEDS_OH={koffie:1,eten:1,bakker:1,super:1,tank:1};
-const AMW={toilet:1,koffie:1,eten:1,bakker:.7,super:.7,tank:.3,spelen:.4,groen:.5};
+const AM=[['toilet','Toilet'],['super','Supermarkt'],['klein','Winkeltje'],['koffie','Koffie'],['eten','Eten'],['bakker','Bakker'],['spelen','Speeltuin'],['groen','Groen']];
+const NEEDS_OH={super:1,klein:1,koffie:1,eten:1,bakker:1};
+const AMW={toilet:1,super:1.2,klein:.4,koffie:1,eten:1,bakker:.7,spelen:.4,groen:.5};
+const SMALL_RX=/\b(to go|express|select|shop|city|mini|daily|proxy|kiosk|tankstelle)\b/i;
+function shopKind(t){if(t.shop==='supermarket')return SMALL_RX.test(`${t.name||''} ${t.brand||''}`)?'klein':'super';if(t.shop==='convenience'||t.shop==='kiosk'||t.amenity==='fuel')return'klein';return null}
+function shopLabel(t){return t.amenity==='fuel'?'tankstation':t.shop==='supermarket'?(shopKind(t)==='super'?'supermarkt':'kleine supermarkt'):t.shop==='kiosk'?'kiosk':'buurtwinkel'}
 
 const S={from:null,to:null,route:null,offsetKm:0,ahead:LS.get('ahead',100),win:LS.get('win',25),
- f:Object.assign({minKW:50,ccs:true,unknown:false,maxDist:2,garage:true,height:2.0},LS.get('filters',{})),
+ f:Object.assign({minKW:50,ccs:true,unknown:false,maxDist:2,garage:true,height:2.0,shop:false},LS.get('filters',{})),
  ocmKey:LS.get('ocmKey',''),cache:new Map(),res:null,busy:false,again:false,place:{},goalPlace:''};
 
 /* ---------- netwerk ---------- */
@@ -272,10 +309,10 @@ function detTxt(c){return c.detour==null?fmtKm(c.dRoute/1000)+' km van route':c.
 const kwTxt=c=>c.kw?Math.round(c.kw)+' kW':c.inferred?'snel?':'kW ?';
 
 /* ---------- openingstijden (bewust behoudend: twijfel = onbekend) ---------- */
-const DAYS=['Mo','Tu','We','Th','Fr','Sa','Su'];
-function ohOpenAt(oh,date){
+const DAYS=['Mo','Tu','We','Th','Fr','Sa','Su'],DAGNL=['ma','di','wo','do','vr','za','zo'];
+function parseOH(oh){
  if(!oh)return null;oh=String(oh).trim();
- if(/^24\/7$/.test(oh))return true;
+ if(/^24\/7$/.test(oh))return DAYS.map(()=>[[0,1440]]);
  if(/\|\||sunrise|sunset|dawn|dusk|week|\[|"|\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|easter|SH)\b|\+/.test(oh))return null;
  const sched=DAYS.map(()=>null);
  for(let rule of oh.split(';')){
@@ -293,12 +330,20 @@ function ohOpenAt(oh,date){
   for(const d of days)sched[d]=iv;
  }
  if(sched.every(x=>x===null))return null;
- const dow=(date.getDay()+6)%7,mins=date.getHours()*60+date.getMinutes(),prev=sched[(dow+6)%7],today=sched[dow];
- if(prev)for(const [,b] of prev)if(b>1440&&mins<b-1440)return true;
- if(!today)return false;
- for(const [a,b] of today)if(mins>=a&&mins<b)return true;
- return false;
+ return sched.map(x=>x||[]);
 }
+function ohInfo(oh,date){
+ const s=parseOH(oh);if(!s)return{st:'unk'};
+ const dow=(date.getDay()+6)%7,m=date.getHours()*60+date.getMinutes();let end=null;
+ for(const [,b] of s[(dow+6)%7])if(b>1440&&m<b-1440)end=b-1440;
+ for(const [a,b] of s[dow])if(m>=a&&m<b)end=Math.max(end??0,b);
+ if(end!=null){const all=s.every(d=>d.some(([a,b])=>a===0&&b>=1440));return{st:!all&&end-m<=30?'soon':'open',end,all}}
+ for(let k=0;k<8;k++){const d=(dow+k)%7,st=s[d].map(x=>x[0]).filter(a=>k>0||a>m).sort((x,y)=>x-y);if(st.length)return{st:'closed',next:st[0],inDays:k,day:d}}
+ return{st:'closed'};
+}
+const ohOpenAt=(oh,date)=>{const i=ohInfo(oh,date);return i.st==='unk'?null:i.st!=='closed'};
+const hhmm=m=>m%1440===0&&m>0?'24:00':String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+function ohText(i){return i.st==='unk'?'openingstijden onbekend':i.st==='yes'?'':i.all?'24 uur open':i.st==='closed'?(i.next==null?'dicht':'dicht · opent '+(i.inDays===0?'':i.inDays===1?'morgen ':DAGNL[i.day]+' ')+hhmm(i.next)):(i.st==='soon'?'sluit al om ':'open tot ')+hhmm(i.end)}
 
 /* ---------- adressen ---------- */
 async function photon(q){
@@ -383,7 +428,7 @@ function passes(c){
 }
 function amQuery(set,c){
  const ar=r=>set?`(around${set}:${r})`:`(around:${r},${c.lat.toFixed(6)},${c.lon.toFixed(6)})`;
- return`nwr${ar(300)}["amenity"~"^(toilets|cafe|restaurant|fast_food|fuel)$"];nwr${ar(300)}["shop"~"^(bakery|supermarket|convenience)$"];nwr${ar(300)}["leisure"~"^(playground|park)$"];way${ar(300)}["landuse"="forest"];way${ar(300)}["natural"="wood"];nwr${ar(60)}["amenity"="parking"]["parking"~"^(multi-storey|underground)$"];way${ar(60)}["building"="parking"];nwr${ar(400)}["highway"~"^(services|rest_area)$"];`;
+ return`nwr${ar(300)}["amenity"~"^(toilets|cafe|restaurant|fast_food|fuel)$"];nwr${ar(750)}["shop"~"^(bakery|supermarket|convenience|kiosk)$"];nwr${ar(300)}["leisure"~"^(playground|park)$"];way${ar(300)}["landuse"="forest"];way${ar(300)}["natural"="wood"];nwr${ar(60)}["amenity"="parking"]["parking"~"^(multi-storey|underground)$"];way${ar(60)}["building"="parking"];nwr${ar(400)}["highway"~"^(services|rest_area)$"];`;
 }
 async function enrichAmenities(list){
  const todo=list.filter(c=>!c.am);if(!todo.length)return;
@@ -395,15 +440,17 @@ async function enrichAmenities(list){
  const j=await overpass(q);
  const els=(j.elements||[]).map(e=>({t:e.tags||{},lat:e.lat??e.center?.lat,lon:e.lon??e.center?.lon})).filter(e=>e.lat!=null);
  for(const c of todo){
-  const am={};const near=r=>els.filter(e=>dist([c.lat,c.lon],[e.lat,e.lon])<=r);
-  const put=(k,e)=>(am[k]=am[k]||[]).push(e);
-  for(const e of near(1000)){const t=e.t,d=dist([c.lat,c.lon],[e.lat,e.lon]);
-   if(d<=350){if(t.amenity==='toilets')put('toilet',e);else if(t.amenity==='cafe')put('koffie',e);else if(t.amenity==='restaurant'||t.amenity==='fast_food')put('eten',e);else if(t.shop==='bakery')put('bakker',e);else if(t.shop==='supermarket'||t.shop==='convenience')put('super',e);else if(t.amenity==='fuel')put('tank',e);else if(t.leisure==='playground')put('spelen',e)}
-   if(t.leisure==='park'||t.landuse==='forest'||t.natural==='wood')put('groen',e);
+  const am={},put=(k,e,d)=>(am[k]=am[k]||[]).push({...e,d});
+  for(const e of els){const t=e.t,d=dist([c.lat,c.lon],[e.lat,e.lon]);if(d>1000)continue;const sk=shopKind(t);
+   if(sk==='super'){if(d<=750)put('super',e,d)}
+   else if(sk==='klein'){if(d<=400)put('klein',e,d)}
+   else if(d<=350){if(t.amenity==='toilets')put('toilet',e,d);else if(t.amenity==='cafe')put('koffie',e,d);else if(t.amenity==='restaurant'||t.amenity==='fast_food')put('eten',e,d);else if(t.shop==='bakery')put('bakker',e,d);else if(t.leisure==='playground')put('spelen',e,d)}
+   if(t.leisure==='park'||t.landuse==='forest'||t.natural==='wood')put('groen',e,d);
    if(d<=75&&(t.parking==='multi-storey'||t.parking==='underground'||t.building==='parking')){c.garage=true;c.garageH=c.garageH||parseH(t.maxheight)}
    if(d<=500&&/^(services|rest_area)$/.test(t.highway||'')&&t.name&&!c.area)c.area=t.name;
   }
-  if(c.tags.toilets==='yes')put('toilet',{t:{},lat:c.lat,lon:c.lon});
+  if(c.tags.toilets==='yes')put('toilet',{t:{},lat:c.lat,lon:c.lon},0);
+  for(const k in am)am[k].sort((x,y)=>x.d-y.d);
   c.am=am;
  }
 }
@@ -418,11 +465,11 @@ async function detours(list){
  }
 }
 function amStatus(c){
- if(!c.am)return null;const eta=etaAt(c.km),out=[];
- for(const [k,l] of AM){const arr=c.am[k];if(!arr||!arr.length)continue;let st='yes';
-  if(NEEDS_OH[k]){const s=arr.map(e=>ohOpenAt(e.t.opening_hours,eta));st=s.includes(true)?'open':s.includes(null)?'unk':'closed'}
-  else if(k==='toilet'){const s=arr.map(e=>e.t.opening_hours?ohOpenAt(e.t.opening_hours,eta):true);st=s.includes(true)?'yes':s.includes(null)?'unk':'closed'}
-  out.push({k,l,st,names:[...new Set(arr.map(e=>e.t.name||e.t.brand).filter(Boolean))].slice(0,2)});
+ if(!c.am)return null;const eta=etaAt(c.km),out=[],rank=['yes','open','soon','unk','closed'];
+ for(const [k,l] of AM){const arr=c.am[k];if(!arr||!arr.length)continue;
+  const items=arr.map(e=>({e,i:NEEDS_OH[k]||e.t.opening_hours?ohInfo(e.t.opening_hours,eta):{st:'yes'}}));
+  const st=rank.find(r=>items.some(x=>x.i.st===r));
+  out.push({k,l,st,items,names:[...new Set(arr.map(e=>e.t.name||e.t.brand).filter(Boolean))].slice(0,2)});
  }
  return out;
 }
@@ -430,11 +477,12 @@ const chargerClosed=c=>!!c.oh&&ohOpenAt(c.oh,etaAt(c.km))===false;
 function computeScores(){
  if(!S.res)return;const tg=S.res.target;
  for(const c of S.res.list){
-  let v=0;for(const a of amStatus(c)||[])v+=a.st==='closed'?0:a.st==='unk'?AMW[a.k]*.5:AMW[a.k];c.value=Math.min(4,v);
+  const am=amStatus(c)||[];let v=0;for(const a of am)v+=a.st==='closed'?0:a.st==='unk'?AMW[a.k]*.5:a.st==='soon'?AMW[a.k]*.6:AMW[a.k];c.value=Math.min(4,v);
   let s=c.kw>=150?2.7:c.kw>=100?2.5:c.kw>=50?2:c.inferred?2:c.kw>0?.6:.5;
   s+=Math.min(c.cap||c.ccsN||1,8)*.08;
   s-=c.detour!=null?c.detour/60*.25:c.dRoute/1000*.8;
   s+=c.value*.45;if(chargerClosed(c))s-=5;if(c.garage)s-=1.5;if(c.farSide)s-=2;
+  if(S.f.shop&&c.am){const sp=am.find(a=>a.k==='super');s+=sp?(sp.st==='open'?1.8:sp.st==='unk'?.7:sp.st==='soon'?.6:0):-.4}
   s-=Math.abs(c.km-tg)/Math.max(5,S.win)*.9;c.score=s;
  }
  const best=a=>a.reduce((m,c)=>!m||c.score>m.score?c:m,null);
@@ -448,7 +496,12 @@ function buildRoute(rt,from,to){
  const cumD=[0],cumT=[0];
  for(let i=0;i<c.length-1;i++){cumD.push(cumD[i]+(ok?a.distance[i]:dist(c[i],c[i+1])));cumT.push(cumT[i]+(okT?a.duration[i]:0))}
  const D=cumD[cumD.length-1]||1;if(!okT)for(let i=0;i<cumT.length;i++)cumT[i]=rt.duration*cumD[i]/D;
- return{c,cumD,cumT,dist:D,dur:cumT[cumT.length-1],from,to,at:Date.now()};
+ return{c,cumD,cumT,dist:D,dur:cumT[cumT.length-1],from,to,at:Date.now(),via:viaRoads(rt)};
+}
+function viaRoads(rt){
+ const acc=new Map();
+ for(const st of (rt.legs&&rt.legs[0]&&rt.legs[0].steps)||[]){const k=String(st.ref||st.name||'').split(';')[0].trim().replace(/^([A-Z]{1,3}) (\d)/,'$1$2');if(k)acc.set(k,(acc.get(k)||0)+(st.distance||0))}
+ return[...acc].filter(([,d])=>d>=15000).map(([k])=>k).slice(0,5);
 }
 function saveRoute(){const r=S.route;LS.set('route',{...r,c:r.c.map(p=>[+p[0].toFixed(5),+p[1].toFixed(5)]),cumD:r.cumD.map(v=>Math.round(v)),cumT:r.cumT.map(v=>Math.round(v))})}
 function addRecent(f,t){const key=f.short+'→'+t.short;const r=LS.get('recent',[]).filter(x=>x.key!==key);r.unshift({key,from:f,to:t});LS.set('recent',r.slice(0,5));renderRecent()}
@@ -459,14 +512,14 @@ async function plan(){
   if(!S.from){const v=$('#from').value.trim();if(!v)throw new Error('Vul een vertrekpunt in of tik op Hier');status('Adres zoeken…');S.from=await nominatim(v)}
   if(!S.to){const v=$('#to').value.trim();if(!v)throw new Error('Vul een bestemming in');status('Adres zoeken…');S.to=await nominatim(v)}
   status('Route berekenen…');const {from,to}=S;
-  const j=await osrm(`/route/v1/driving/${from.lon.toFixed(5)},${from.lat.toFixed(5)};${to.lon.toFixed(5)},${to.lat.toFixed(5)}?overview=full&geometries=geojson&annotations=distance,duration`);
-  const rt=j.routes&&j.routes[0];if(!rt)throw new Error('Geen route gevonden');
-  S.route=buildRoute(rt,from,to);S.offsetKm=0;S.res=null;S.cache.clear();S.goalPlace='';
+  const j=await osrm(`/route/v1/driving/${from.lon.toFixed(5)},${from.lat.toFixed(5)};${to.lon.toFixed(5)},${to.lat.toFixed(5)}?overview=full&geometries=geojson&annotations=distance,duration&steps=true&alternatives=true`);
+  if(!j.routes||!j.routes.length)throw new Error('Geen route gevonden');
+  S.alts=j.routes.slice(0,3).map(rt=>buildRoute(rt,from,to));S.route=S.alts[0];S.offsetKm=0;S.res=null;S.cache.clear();S.goalPlace='';
   saveRoute();addRecent(from,to);
   if(S.ahead>totKm())S.ahead=Math.max(0,Math.floor(totKm()/5)*5);
   status('');
  }catch(e){status(e.message,true);S.busy=false;busy(false);return}
- S.busy=false;busy(false);renderTrip();search();
+ S.busy=false;busy(false);renderTrip(true);search();
 }
 async function hereNow(){
  if(!S.route)return;
@@ -511,7 +564,7 @@ async function search(){
   }else status('');
   renderResults();
  }catch(e){status(e.message,true,{label:'Opnieuw',fn:search})}
- finally{S.busy=false;busy(false);$('#lint').classList.remove('stale');if(S.again){S.again=false;search()}}
+ finally{S.busy=false;busy(false);$('#lint').classList.remove('stale');if(S.pendingAlt!=null){const i=S.pendingAlt;S.pendingAlt=null;S.again=false;pickAlt(i)}else if(S.again){S.again=false;search()}}
 }
 let stm=0;const soon=()=>{clearTimeout(stm);stm=setTimeout(search,1400)};
 
@@ -519,18 +572,18 @@ let stm=0;const soon=()=>{clearTimeout(stm);stm=setTimeout(search,1400)};
 function status(msg,err=false,act=null){const el=$('#status');el.className=err?'err':'';el.textContent=msg;if(act){const b=document.createElement('button');b.type='button';b.textContent=act.label;b.onclick=act.fn;el.append(b)}}
 function busy(on){$('#plan').disabled=on;$('#go').disabled=on;$('#go').textContent=on?'Bezig…':'Zoek laadpalen'}
 function renderRecent(){const r=LS.get('recent',[]);$('#recent').innerHTML=r.map((x,i)=>`<button type="button" class="chip" data-i="${i}">${esc(x.from.short)} → ${esc(x.to.short)}</button>`).join('')}
-function renderTrip(){
+function renderTrip(fit){
  const r=S.route;$('#intro').hidden=!!r;$('#tripbox').hidden=!r;if(!r)return;
  $('#tripname').textContent=`${r.from.short} → ${r.to.short}`;
  $('#tripmeta').innerHTML=`${fmtKm(totKm())} km · ${fmtDur(r.dur)}`+(S.offsetKm>0?` · jij: km ${fmtKm(S.offsetKm)} <button type="button" id="reset">terug naar start</button>`:'');
- syncAhead();syncFilters();
+ syncAhead();syncFilters();renderAlts();mapRoute(!!fit);
 }
 function syncAhead(){
  if(!S.route)return;const left=Math.max(0,Math.floor(totKm()-S.offsetKm));S.ahead=Math.max(0,Math.min(S.ahead,left));
  const sl=$('#ahead');sl.max=left;sl.value=S.ahead;$('#aout').textContent=S.ahead+' km';
  $('#quick').innerHTML=[50,100,150,200,300].filter(v=>v<=left).map(v=>`<button type="button" class="chip" data-v="${v}" aria-pressed="${v===S.ahead}">${v} km</button>`).join('');
  $('#winseg').innerHTML=[15,25,40].map(v=>`<button type="button" data-v="${v}" aria-pressed="${v===S.win}">± ${v} km</button>`).join('');
- LS.set('ahead',S.ahead);LS.set('win',S.win);updWhere();drawBar();
+ LS.set('ahead',S.ahead);LS.set('win',S.win);updWhere();drawBar();mapWindow();
 }
 let wtm=0;
 function updWhere(){
@@ -542,8 +595,8 @@ function syncFilters(){
  const f=S.f;
  $('#kwseg').innerHTML=[[0,'Alle'],[22,'22'],[50,'50'],[100,'100'],[150,'150']].map(([v,l])=>`<button type="button" data-v="${v}" aria-pressed="${v===f.minKW}">${l}${v?' kW':''}</button>`).join('');
  $('#dseg').innerHTML=[1,2,3].map(v=>`<button type="button" data-v="${v}" aria-pressed="${v===f.maxDist}">${v} km</button>`).join('');
- $('#fccs').checked=f.ccs;$('#funk').checked=f.unknown;$('#fgar').checked=f.garage;$('#fh').value=f.height.toFixed(2);
- $('#fsum').textContent=[f.minKW?'≥ '+f.minKW+' kW':'alle vermogens',f.ccs?'CCS':'',f.garage?'geen garages':''].filter(Boolean).join(' · ');
+ $('#fccs').checked=f.ccs;$('#funk').checked=f.unknown;$('#fgar').checked=f.garage;$('#fshop').checked=!!f.shop;$('#fh').value=f.height.toFixed(2);
+ $('#fsum').textContent=[f.minKW?'≥ '+f.minKW+' kW':'alle vermogens',f.ccs?'CCS':'',f.garage?'geen garages':'',f.shop?'supermarkt':''].filter(Boolean).join(' · ');
  LS.set('filters',f);
 }
 function drawBar(){
@@ -567,22 +620,32 @@ function card(c){
  const ccsB=c.ccs?`<span class="b">CCS${c.ccsN>1?' ×'+c.ccsN:''}</span>`:c.ccs===false?`<span class="b warn">geen CCS</span>`:'';
  const det=c.detour===undefined?`<span class="b k0">omrijden…</span>`:`<span class="b${c.detour>480?' warn':''}">${detTxt(c)}</span>`;
  const w=[];if(c.farSide)w.push('andere rijrichting?');if(c.garage)w.push(c.garageH?'garage, max '+c.garageH.toFixed(2).replace('.',',')+' m':'parkeergarage?');if(chargerClosed(c))w.push('dicht bij aankomst');if(c.cust)w.push('alleen klanten');if(c.tesla)w.push('Tesla: open voor alle merken?');
- const am=amStatus(c),nm=am?am.filter(a=>a.names.length&&/koffie|eten|bakker|super/.test(a.k)).map(a=>a.l+': '+a.names.join(', ')).slice(0,3):[];
- const amH=am==null?`<p class="ams muted">omgeving laden…</p>`:am.length?`<p class="ams">${am.map(a=>`<span class="am ${a.st}">${a.l}${a.st==='open'?' · open':a.st==='closed'?' · dicht':a.st==='unk'?' · ?':''}</span>`).join('')}</p>${nm.length?`<p class="nm">${esc(nm.join(' · '))}</p>`:''}`:`<p class="ams muted">Weinig bekend binnen 300 m</p>`;
+ const am=amStatus(c),nm=am?am.filter(a=>a.names.length&&/^(super|klein|koffie|eten)$/.test(a.k)).map(a=>a.l+': '+a.names.join(', ')).slice(0,3):[];
+ const amH=am==null?`<p class="ams muted">omgeving laden…</p>`:am.length?`<p class="ams">${am.map(a=>`<span class="am ${a.st}">${a.l}${a.st==='open'?' · open':a.st==='soon'?' · sluit snel':a.st==='closed'?' · dicht':a.st==='unk'?' · ?':''}</span>`).join('')}</p>${nm.length?`<p class="nm">${esc(nm.join(' · '))}</p>`:''}`:`<p class="ams muted">Weinig bekend binnen 300 m</p>`;
  const badge=c===S.res.bestPre?'Beste vóór je doel':c===S.res.bestPost?'Beste na je doel':'';
  const info=c.mem.length?`https://www.openstreetmap.org/${c.mem[0].type}/${c.mem[0].id}`:c.ocmUrl;
  const ll=c.lat.toFixed(6)+','+c.lon.toFixed(6);
  return`<li class="st ${cls}${badge?' pick':''}"><div class="km"><b>${fmtKm(c.km-off)}</b><small>km</small></div><i class="dot"></i><div class="card">${badge?`<em class="best">${badge}</em>`:''}
 <h3>${esc(c.name)}</h3>${c.op||c.area?`<p class="meta">${esc([c.op,c.area].filter(Boolean).join(' · '))}</p>`:''}
 <p class="bs">${kwB}${ccsB}${det}<span class="b">~${clock(eta)}</span></p>
-${w.length?`<p class="ws">${w.map(x=>`<span class="b warn">${esc(x)}</span>`).join('')}</p>`:''}${amH}
-<p class="acts"><a class="btn" href="https://www.google.com/maps/dir/?api=1&amp;destination=${ll}&amp;travelmode=driving" target="_blank" rel="noopener">Navigeer</a><a class="btn ghost" href="https://waze.com/ul?ll=${ll}&amp;navigate=yes" target="_blank" rel="noopener">Waze</a>${info?`<a class="btn ghost" href="${esc(info)}" target="_blank" rel="noopener">Info</a>`:''}</p>
-<p class="rel">${Math.abs(d)<.5?'Precies bij je laaddoel':fmtKm(Math.abs(d))+' km '+(d<0?'vóór':'na')+' je laaddoel'}${c.kwSrc?' · vermogen via Open Charge Map':''}</p></div></li>`;
+${w.length?`<p class="ws">${w.map(x=>`<span class="b warn">${esc(x)}</span>`).join('')}</p>`:''}${amH}${am&&(am.length||c.cap||c.oh)?`<details class="more"><summary>Meer info over deze stop</summary>${moreHtml(c,am,eta)}</details>`:''}
+<p class="acts"><a class="btn" href="https://www.google.com/maps/dir/?api=1&amp;destination=${ll}&amp;travelmode=driving" target="_blank" rel="noopener">Navigeer</a><a class="btn ghost" href="https://waze.com/ul?ll=${ll}&amp;navigate=yes" target="_blank" rel="noopener">Waze</a><button type="button" class="btn ghost" data-map="${esc(c.id)}">Kaart</button></p>
+<p class="rel">${Math.abs(d)<.5?'Precies bij je laaddoel':fmtKm(Math.abs(d))+' km '+(d<0?'vóór':'na')+' je laaddoel'}${c.kwSrc?' · vermogen via Open Charge Map':''}${info?` · <a href="${esc(info)}" target="_blank" rel="noopener">details</a>`:''}</p></div></li>`;
+}
+function moreHtml(c,am,eta){
+ const row=(a,x)=>{const t=x.e.t,nm=t.name||t.brand||a.l,kind=a.k==='super'||a.k==='klein'?shopLabel(t):a.l.toLowerCase(),walk=Math.max(1,Math.round(x.e.d*1.25/80));
+  return`<li><b>${esc(nm)}</b><span>${esc(kind)} · ${Math.round(x.e.d/10)*10} m · ${walk} min lopen</span><span class="oh ${x.i.st}">${esc(ohText(x.i))}</span></li>`};
+ const sec=(title,keys)=>{const rows=am.filter(a=>keys.includes(a.k)).flatMap(a=>a.items.slice(0,a.k==='super'?4:3).map(x=>row(a,x)));return rows.length?`<h4>${title}</h4><ul>${rows.join('')}</ul>`:''};
+ const hasSuper=am.some(a=>a.k==='super'),hasKlein=am.some(a=>a.k==='klein');
+ const verdict=hasSuper?'':`<p class="muted">Geen echte supermarkt binnen ~750 m${hasKlein?': alleen een winkeltje voor onderweg, niet voor het avondeten':''}.</p>`;
+ const other=am.filter(a=>['toilet','spelen','groen'].includes(a.k)).map(a=>a.l).join(', ');
+ const lp=[c.cap?'± '+c.cap+' laadplekken':'',c.oh?'open: '+c.oh:''].filter(Boolean).join(' · ');
+ return`<p class="muted">Openingstijden gecheckt voor je aankomst om ~${clock(eta)}.</p>`+sec('Boodschappen',['super','klein','bakker'])+verdict+sec('Eten en koffie',['koffie','eten'])+(other?`<h4>Verder in de buurt</h4><p>${esc(other)}</p>`:'')+(lp?`<h4>Laadplein</h4><p>${esc(lp)}</p>`:'');
 }
 function tipText(){const r=S.res,o=S.offsetKm,t=(lab,c)=>c?`${lab}: ${c.name}, over ${Math.round(c.km-o)} kilometer, ${c.kw?Math.round(c.kw)+' kilowatt':'vermogen onbekend'}, ${detTxt(c)}.`:'';return[t('Beste laadstop vóór je doel',r.bestPre),t('Na je doel',r.bestPost)].filter(Boolean).join(' ')}
 function renderResults(){
  const box=$('#lint'),tip=$('#tip'),cap=$('#cap');
- if(!S.res){box.innerHTML='';tip.hidden=true;cap.hidden=true;drawBar();return}
+ if(!S.res){box.innerHTML='';tip.hidden=true;cap.hidden=true;drawBar();mapChargers();return}
  computeScores();
  const {list,target,bestPre,bestPost}=S.res,off=S.offsetKm,rows=[];let prev=null,goalDone=false;
  const gap=k=>prev!=null&&k-prev>=.5?`<li class="gap"><span>${fmtKm(k-prev)} km</span></li>`:'';
@@ -595,8 +658,67 @@ function renderResults(){
  const tr=(lab,c)=>c?`<div class="tr"><span class="tl">${lab}</span><b>${esc(c.name)}</b><span>over ${fmtKm(c.km-off)} km · ${kwTxt(c)}${c.detour!==undefined?' · '+detTxt(c):''}</span></div>`:'';
  tip.hidden=!(bestPre||bestPost);
  tip.innerHTML=tr('Vóór',bestPre)+tr('Na',bestPost)+('speechSynthesis' in window?`<button type="button" class="sp" id="speak">Lees voor</button>`:'');
- drawBar();
+ drawBar();mapChargers();
 }
+
+/* ---------- kaart ---------- */
+const MP={map:null,tiles:null,alts:null,win:null,route:null,ends:null,goal:null,me:null,ch:null,mk:new Map()};
+const hasL=()=>typeof window.L!=='undefined';
+const isDark=()=>{const t=document.documentElement.dataset.theme;return t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches)};
+const signCol=()=>getComputedStyle(document.documentElement).getPropertyValue('--sign').trim()||'#1553a8';
+function setTiles(){if(!MP.map)return;if(MP.tiles)MP.tiles.remove();MP.tiles=L.tileLayer(`https://{s}.basemaps.cartocdn.com/${isDark()?'dark_all':'rastertiles/voyager'}/{z}/{x}/{y}{r}.png`,{subdomains:'abcd',maxZoom:19,attribution:'&copy; OpenStreetMap &copy; CARTO'}).addTo(MP.map);MP.route&&MP.route.setStyle({color:signCol()})}
+function ensureMap(){
+ if(MP.map)return true;
+ if(!hasL()){if(document.readyState!=='loading')$('#map').innerHTML='<p>De kaart kon niet laden. Controleer je verbinding.</p>';return false}
+ $('#map').innerHTML='';
+ MP.map=L.map('map',{scrollWheelZoom:false,zoomSnap:.5,zoomControl:false}).setView(S.route?S.route.c[0]:[50.8,4.6],8);L.control.zoom({position:'bottomright'}).addTo(MP.map);MP.map.attributionControl.setPrefix(false);setTiles();
+ MP.alts=L.layerGroup().addTo(MP.map);
+ MP.win=L.polyline([],{color:'#ffcf1f',weight:13,opacity:.75,interactive:false}).addTo(MP.map);
+ MP.route=L.polyline([],{color:signCol(),weight:5,interactive:false}).addTo(MP.map);
+ MP.ends=L.layerGroup().addTo(MP.map);MP.ch=L.layerGroup().addTo(MP.map);
+ MP.goal=L.marker([0,0],{icon:L.divIcon({className:'mk-goal',html:'<i></i>',iconSize:[24,24]}),interactive:false,keyboard:false});
+ MP.me=L.circleMarker([0,0],{radius:8,color:'#fff',weight:3,fillColor:'#0d1726',fillOpacity:1}).bindTooltip('Jij');
+ try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',setTiles)}catch(e){}
+ return true;
+}
+function mapRoute(fit){
+ if(!S.route||!ensureMap())return;const r=S.route;
+ MP.alts.clearLayers();
+ (S.alts||[]).forEach((a,i)=>{if(a===r)return;L.polyline(a.c,{color:'#7d8ba0',weight:7,opacity:.9,dashArray:'1 10',lineCap:'round'}).bindTooltip(`Route ${i+1} · ${fmtKm(a.dist/1000)} km · ${fmtDur(a.dur)} · tik om te kiezen`).on('click',()=>pickAlt(i)).addTo(MP.alts)});
+ MP.route.setLatLngs(r.c);MP.ends.clearLayers();
+ [[r.c[0],r.from.short],[r.c[r.c.length-1],r.to.short]].forEach(([p,n])=>L.circleMarker(p,{radius:7,color:'#fff',weight:3,fillColor:signCol(),fillOpacity:1}).bindTooltip(esc(n)).addTo(MP.ends));
+ mapWindow();mapChargers();if(fit)fitRoute();
+}
+function fitRoute(){if(!MP.map||!S.route)return;let b=MP.route.getBounds();for(const a of S.alts||[])if(a!==S.route)b=b.extend(L.polyline(a.c).getBounds());MP.map.invalidateSize();MP.map.fitBounds(b,{padding:[18,18]})}
+function fitWindow(){if(!MP.map||!S.route)return;MP.map.invalidateSize();const b=MP.win.getBounds();if(b.isValid())MP.map.fitBounds(b,{padding:[24,24]})}
+function mapWindow(){
+ if(!MP.map||!S.route)return;const tot=totKm(),tg=targetKm(),wa=Math.max(S.offsetKm,tg-S.win),wb=Math.min(tot,tg+S.win),A=atKm(wa),B=atKm(wb),g=atKm(tg);
+ MP.win.setLatLngs([[A.lat,A.lon],...S.route.c.slice(A.i+1,B.i+1),[B.lat,B.lon]]);
+ MP.goal.setLatLng([g.lat,g.lon]).addTo(MP.map);
+ if(S.offsetKm>0){const m=atKm(S.offsetKm);MP.me.setLatLng([m.lat,m.lon]).addTo(MP.map)}else MP.me.remove();
+}
+function popup(c){const ll=c.lat.toFixed(6)+','+c.lon.toFixed(6);return`<b>${esc(c.name)}</b><br>${esc(kwTxt(c))}${c.ccs?' · CCS':''}${c.detour!==undefined?' · '+esc(detTxt(c)):''}<br>over ${fmtKm(c.km-S.offsetKm)} km · ~${clock(etaAt(c.km))}${shopLine(c)}<br><a href="https://www.google.com/maps/dir/?api=1&amp;destination=${ll}&amp;travelmode=driving" target="_blank" rel="noopener">Navigeer</a>`}
+function shopLine(c){const am=amStatus(c);if(!am)return'';const a=am.find(x=>x.k==='super')||am.find(x=>x.k==='klein');if(!a)return'';const x=a.items[0],t=x.e.t;return`<br>${a.k==='super'?'Supermarkt':'Winkeltje'}: ${esc(t.name||t.brand||shopLabel(t))} · ${Math.round(x.e.d/10)*10} m · ${esc(ohText(x.i))}`}
+function mapChargers(){
+ if(!MP.map)return;MP.ch.clearLayers();MP.mk.clear();if(!S.res)return;
+ for(const c of S.res.list){
+  const best=c===S.res.bestPre||c===S.res.bestPost;
+  const m=L.circleMarker([c.lat,c.lon],{radius:best?10:7,color:'#0d1726',weight:2,fillColor:c.kw>=100?'#ffcf1f':c.kw>=50||c.inferred?signCol():'#8a97a8',fillOpacity:1}).bindPopup(()=>popup(c)).addTo(MP.ch);
+  MP.mk.set(c.id,m);
+ }
+}
+function showOnMap(id){
+ const m=MP.mk.get(id);if(!m)return;const d=$('#mapd');d.open=true;
+ d.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+ setTimeout(()=>{MP.map.invalidateSize();MP.map.setView(m.getLatLng(),15);m.openPopup()},350);
+}
+function renderAlts(){
+ const el=$('#alts'),a=S.alts||[];if(!S.route){el.innerHTML='';return}
+ if(a.length<2){$('#msum').textContent='controleer je route';el.innerHTML=S.route.via&&S.route.via.length?`<p class="muted">Via ${esc(S.route.via.join(' · '))}</p>`:'';return}
+ $('#msum').textContent=a.length+' routes · kies de jouwe';
+ el.innerHTML=a.map((r,i)=>`<button type="button" class="alt" data-i="${i}" aria-pressed="${r===S.route}"><b>Route ${i+1}${r===S.route?' · gekozen':''}</b><span>${fmtKm(r.dist/1000)} km · ${fmtDur(r.dur)}${r.via&&r.via.length?' · via '+esc(r.via.join(', ')):''}</span></button>`).join('');
+}
+function pickAlt(i){const r=(S.alts||[])[i];if(!r||r===S.route)return;if(S.busy){S.pendingAlt=i;status('Route wisselt zodra het zoeken klaar is…');return}S.route=r;S.offsetKm=0;S.res=null;S.cache.clear();saveRoute();renderTrip(false);renderResults();search()}
 
 /* ---------- invoer ---------- */
 function bindField(id,key){
@@ -628,6 +750,7 @@ $('#dseg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)
 $('#fccs').addEventListener('change',e=>{S.f.ccs=e.target.checked;refilter()});
 $('#funk').addEventListener('change',e=>{S.f.unknown=e.target.checked;refilter()});
 $('#fgar').addEventListener('change',e=>{S.f.garage=e.target.checked;refilter()});
+$('#fshop').addEventListener('change',e=>{S.f.shop=e.target.checked;syncFilters();renderResults()});
 $('#fh').addEventListener('change',e=>{const v=parseFloat(String(e.target.value).replace(',','.'));if(v>1&&v<4){S.f.height=v;refilter()}});
 $('#ocm').value=S.ocmKey;
 $('#ocmsave').addEventListener('click',()=>{S.ocmKey=$('#ocm').value.trim();LS.set('ocmKey',S.ocmKey);S.cache.clear();status(S.ocmKey?'Key bewaard; Open Charge Map wordt meegenomen.':'Key verwijderd.');if(S.route)search()});
@@ -637,13 +760,20 @@ async function wake(on){try{if(on){wl=await navigator.wakeLock.request('screen')
 $('#wake').addEventListener('change',e=>wake(e.target.checked));
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&$('#wake').checked)wake(true)});
 const ro=new ResizeObserver(()=>drawBar());ro.observe($('#bar'));
+$('#mapd').open=LS.get('mapOpen',true);
+$('#mapd').addEventListener('toggle',()=>{LS.set('mapOpen',$('#mapd').open);if($('#mapd').open&&MP.map){MP.map.invalidateSize();fitRoute()}});
+$('#fitroute').addEventListener('click',fitRoute);
+$('#fitwin').addEventListener('click',fitWindow);
+$('#alts').addEventListener('click',e=>{const b=e.target.closest('.alt');if(b)pickAlt(+b.dataset.i)});
+$('#lint').addEventListener('click',e=>{const b=e.target.closest('[data-map]');if(b)showOnMap(b.dataset.map)});
+document.addEventListener('DOMContentLoaded',()=>{if(S.route)mapRoute(true)});
 
 /* ---------- start ---------- */
 renderRecent();
 const saved=LS.get('route',null);
-if(saved&&saved.c&&saved.c.length>1&&Date.now()-saved.at<3*864e5){S.route=saved;S.from=saved.from;S.to=saved.to;$('#from').value=saved.from.label;$('#to').value=saved.to.label;renderTrip();status('Laatste reis hersteld. Tik op Ik ben nu hier of Zoek laadpalen.')}
+if(saved&&saved.c&&saved.c.length>1&&Date.now()-saved.at<3*864e5){S.route=saved;S.alts=[saved];S.from=saved.from;S.to=saved.to;$('#from').value=saved.from.label;$('#to').value=saved.to.label;renderTrip();status('Laatste reis hersteld. Tik op Ik ben nu hier of Zoek laadpalen.')}
 else renderTrip();
-window.__laadlint={ohOpenAt,encPoly,parsePower};
+window.__laadlint={ohOpenAt,ohInfo,ohText,encPoly,parsePower,shopKind};
 })();
 </script>
 </body>
