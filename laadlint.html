@@ -151,6 +151,7 @@ h3{font-size:18px;line-height:1.2;font-weight:800}
 .empty .card{grid-column:3}
 .map{position:relative;z-index:0;height:min(46vh,340px);border-radius:10px;overflow:hidden;background:var(--chip)}
 .map p{padding:14px;color:var(--mut)}
+.dark-tiles .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.88)}
 .leaflet-container{font:14px/1.4 Overpass,system-ui,sans-serif}
 .leaflet-popup-content{font-size:14px;line-height:1.45}
 .mk-goal{background:none;border:0}.mk-goal i{display:block;width:16px;height:16px;margin:2px;background:#ffcf1f;border:3px solid #0d1726;border-radius:3px;transform:rotate(45deg)}
@@ -247,7 +248,7 @@ footer p+p{margin-top:6px}
  </details>
 
  <footer>
-  <p>Data © OpenStreetMap-bijdragers (ODbL) via Overpass API · routes OSRM (FOSSGIS) · adressen Photon en Nominatim · kaart Leaflet en CARTO · optioneel Open Charge Map. Bezetting en prijzen zitten niet in deze bronnen.</p>
+  <p>Data © OpenStreetMap-bijdragers (ODbL) via Overpass API · routes OSRM (FOSSGIS) · adressen Photon en Nominatim · kaart Leaflet en OpenStreetMap · optioneel Open Charge Map. Bezetting en prijzen zitten niet in deze bronnen.</p>
   <p>Laat de bijrijder bedienen, of gebruik de app vóór vertrek en bij stops.</p>
  </footer>
 </main>
@@ -666,7 +667,13 @@ const MP={map:null,tiles:null,alts:null,win:null,route:null,ends:null,goal:null,
 const hasL=()=>typeof window.L!=='undefined';
 const isDark=()=>{const t=document.documentElement.dataset.theme;return t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches)};
 const signCol=()=>getComputedStyle(document.documentElement).getPropertyValue('--sign').trim()||'#1553a8';
-function setTiles(){if(!MP.map)return;if(MP.tiles)MP.tiles.remove();MP.tiles=L.tileLayer(`https://{s}.basemaps.cartocdn.com/${isDark()?'dark_all':'rastertiles/voyager'}/{z}/{x}/{y}{r}.png`,{subdomains:'abcd',maxZoom:19,attribution:'&copy; OpenStreetMap &copy; CARTO'}).addTo(MP.map);MP.route&&MP.route.setStyle({color:signCol()})}
+const TILES=[['https://tile.openstreetmap.org/{z}/{x}/{y}.png',{}],['https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png',{subdomains:'abc'}],['https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{subdomains:'abc',maxZoom:17}]];
+function setTiles(n=0){
+ if(!MP.map)return;if(MP.tiles)MP.tiles.remove();MP.tileN=n;let err=0;
+ const [url,o]=TILES[n];MP.tiles=L.tileLayer(url,{maxZoom:19,attribution:'&copy; OpenStreetMap-bijdragers',...o}).addTo(MP.map);
+ MP.tiles.on('tileerror',()=>{if(++err===4&&MP.tileN===n&&n<TILES.length-1)setTiles(n+1)});
+ $('#map').classList.toggle('dark-tiles',isDark());MP.route&&MP.route.setStyle({color:signCol()});
+}
 function ensureMap(){
  if(MP.map)return true;
  if(!hasL()){if(document.readyState!=='loading')$('#map').innerHTML='<p>De kaart kon niet laden. Controleer je verbinding.</p>';return false}
@@ -678,7 +685,7 @@ function ensureMap(){
  MP.ends=L.layerGroup().addTo(MP.map);MP.ch=L.layerGroup().addTo(MP.map);
  MP.goal=L.marker([0,0],{icon:L.divIcon({className:'mk-goal',html:'<i></i>',iconSize:[24,24]}),interactive:false,keyboard:false});
  MP.me=L.circleMarker([0,0],{radius:8,color:'#fff',weight:3,fillColor:'#0d1726',fillOpacity:1}).bindTooltip('Jij');
- try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',setTiles)}catch(e){}
+ try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>setTiles(MP.tileN||0))}catch(e){}
  return true;
 }
 function mapRoute(fit){
