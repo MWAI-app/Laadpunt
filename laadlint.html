@@ -131,6 +131,8 @@ h3{font-size:18px;line-height:1.2;font-weight:800}
 .am{font-size:13px;padding:2px 9px;border-radius:999px;border:1.5px solid var(--line);white-space:nowrap}
 .am.open,.am.yes{border-color:var(--ok);color:var(--ok);font-weight:700}
 .am.closed{opacity:.6;text-decoration:line-through}
+.retry{margin-left:8px;min-height:36px;padding:0 12px;border-radius:8px;border:1.5px solid var(--sign);background:none;color:inherit;font-weight:700;cursor:pointer}
+.ams .spin{width:14px;height:14px;border-width:2.5px;margin-right:6px}
 .am.soon{border-color:var(--soon);color:var(--soon);font-weight:700}
 .more{margin-top:10px;background:var(--chip);border:0;border-radius:10px}
 .more summary{min-height:44px;font-size:15px;padding:0 12px}
@@ -294,7 +296,14 @@ async function getJSON(url,opt={},ms=25000){
  finally{clearTimeout(t)}
 }
 async function osrm(path){let err;for(const b of OSRM){try{const j=await getJSON(b+path);if(j.code&&j.code!=='Ok')throw new Error(j.message||j.code);return j}catch(e){err=e}}throw new Error('Routeservice niet bereikbaar ('+err.message+')')}
-async function overpass(q){let err;for(const u of OVP){try{return await getJSON(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)},70000)}catch(e){err=e}}throw new Error('Laadpaaldata niet bereikbaar ('+err.message+')')}
+async function overpass(q,o={}){
+ const st=o.start||0,ms=o.ms||70000;let err;
+ for(let k=0;k<OVP.length;k++){const u=OVP[(st+k)%OVP.length];
+  try{const j=await getJSON(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)},ms);
+   if(j.remark&&/runtime error|timed out|out of memory|rate_limited/i.test(j.remark))throw new Error('server bezet');return j}
+  catch(e){err=e}}
+ throw new Error('Laadpaaldata niet bereikbaar ('+err.message+')');
+}
 
 /* ---------- geometrie ---------- */
 const rad=d=>d*Math.PI/180;
@@ -439,16 +448,26 @@ function passes(c){
 }
 function amQuery(set,c){
  const ar=r=>set?`(around${set}:${r})`:`(around:${r},${c.lat.toFixed(6)},${c.lon.toFixed(6)})`;
- return`nwr${ar(300)}["amenity"~"^(toilets|cafe|restaurant|fast_food|fuel)$"];nwr${ar(750)}["shop"~"^(bakery|supermarket|convenience|kiosk)$"];nwr${ar(300)}["leisure"~"^(playground|park)$"];way${ar(300)}["landuse"="forest"];way${ar(300)}["natural"="wood"];nwr${ar(60)}["amenity"="parking"]["parking"~"^(multi-storey|underground)$"];way${ar(60)}["building"="parking"];nwr${ar(400)}["highway"~"^(services|rest_area)$"];`;
+ return`nwr${ar(300)}["amenity"~"^(toilets|cafe|restaurant|fast_food|fuel)$"];nwr${ar(750)}["shop"~"^(bakery|supermarket|convenience|kiosk)$"];nwr${ar(300)}["leisure"~"^(playground|park)$"];nwr${ar(60)}["amenity"="parking"]["parking"~"^(multi-storey|underground)$"];way${ar(60)}["building"="parking"];nwr${ar(400)}["highway"~"^(services|rest_area)$"];`;
 }
-async function enrichAmenities(list){
- const todo=list.filter(c=>!c.am);if(!todo.length)return;
+let amRot=1;
+async function enrichAmenities(list,onChunk){
+ const todo=list.filter(c=>!c.am);if(!todo.length)return;let fails=0;
+ todo.forEach(c=>c.amErr=false);
+ for(let i=0;i<todo.length;i+=12){
+  const part=todo.slice(i,i+12);
+  try{await amChunk(part)}catch(e){fails++;part.forEach(c=>c.amErr=true);console.warn('omgeving',e)}
+  if(onChunk)onChunk();
+ }
+ if(fails)throw new Error('omgeving deels niet gelukt');
+}
+async function amChunk(todo){
  const mem=todo.flatMap(c=>c.mem),nodes=mem.filter(m=>m.type==='node').map(m=>m.id),ways=mem.filter(m=>m.type==='way').map(m=>m.id),other=todo.filter(c=>!c.mem.length);
  const parts=[];let q='[out:json][timeout:45];';
  if(nodes.length||ways.length){q+='('+(nodes.length?`node(id:${nodes.join(',')});`:'')+(ways.length?`way(id:${ways.join(',')});`:'')+')->.c;';parts.push(amQuery('.c'))}
  other.forEach(c=>parts.push(amQuery(null,c)));
  q+='('+parts.join('')+');out center tags;';
- const j=await overpass(q);
+ const j=await overpass(q.replace('[timeout:45]','[timeout:25]'),{start:(amRot++)%OVP.length,ms:30000});
  const els=(j.elements||[]).map(e=>({t:e.tags||{},lat:e.lat??e.center?.lat,lon:e.lon??e.center?.lon})).filter(e=>e.lat!=null);
  for(const c of todo){
   const am={},put=(k,e,d)=>(am[k]=am[k]||[]).push({...e,d});
@@ -471,7 +490,8 @@ async function detours(list){
   if(s)await sleep(1100);
   const part=todo.slice(s,s+33),co=[],src=[],dst=[];
   part.forEach((c,i)=>{const A=atKm(Math.max(0,c.km-2)),B=atKm(Math.min(tot,c.km+2));c._ab=B.t-A.t;co.push(A,{lat:c.lat,lon:c.lon},B);src.push(3*i,3*i+1);dst.push(3*i+1,3*i+2)});
-  const j=await osrm(`/table/v1/driving/${co.map(p=>p.lon.toFixed(5)+','+p.lat.toFixed(5)).join(';')}?sources=${src.join(';')}&destinations=${dst.join(';')}`);
+  let j;try{j=await osrm(`/table/v1/driving/${co.map(p=>p.lon.toFixed(5)+','+p.lat.toFixed(5)).join(';')}?sources=${src.join(';')}&destinations=${dst.join(';')}`)}
+  catch(e){part.forEach(c=>{c.detour=null;c.farSide=false});throw e}
   part.forEach((c,i)=>{const x=j.durations?.[2*i]?.[2*i],y=j.durations?.[2*i+1]?.[2*i+1];c.detour=(x==null||y==null)?null:Math.max(0,x+y-c._ab);c.farSide=c.detour!=null&&c.dRoute<500&&c.detour>360});
  }
 }
@@ -568,10 +588,10 @@ async function search(){
   S.res={a,b,target,list:cand,total:base.list.length};renderResults();
   if(cand.length){
    status('Omrijtijd en omgeving checken…');
-   const [r1,r2]=await Promise.allSettled([enrichAmenities(cand),detours(cand)]);
+   const [r1,r2]=await Promise.allSettled([enrichAmenities(cand,()=>renderResults()),detours(cand).finally(()=>renderResults())]);
    S.res.list=S.res.list.filter(passes);
    const miss=[r1.status==='rejected'?'omgeving':'',r2.status==='rejected'?'omrijtijd':''].filter(Boolean);
-   status(`${S.res.list.length} laadlocatie${S.res.list.length===1?'':'s'} tussen ${fmtKm(a-S.offsetKm)} en ${fmtKm(b-S.offsetKm)} km.`+(miss.length?' '+miss.join(' en ')+' niet beschikbaar.':''));
+   status(`${S.res.list.length} laadlocatie${S.res.list.length===1?'':'s'} tussen ${fmtKm(a-S.offsetKm)} en ${fmtKm(b-S.offsetKm)} km.`+(miss.length?' '+miss.join(' en ')+' deels niet gelukt (kaartserver druk), zie Opnieuw bij de lader.':''));
   }else status('');
   renderResults();
  }catch(e){status(e.message,true,{label:'Opnieuw',fn:search})}
@@ -645,7 +665,7 @@ function card(c){
  const det=c.detour===undefined?`<span class="b k0">omrijden…</span>`:`<span class="b${c.detour>480?' warn':''}">${detTxt(c)}</span>`;
  const w=[];if(c.farSide)w.push('andere rijrichting?');if(c.garage)w.push(c.garageH?'garage, max '+c.garageH.toFixed(2).replace('.',',')+' m':'parkeergarage?');if(chargerClosed(c))w.push('dicht bij aankomst');if(c.cust)w.push('alleen klanten');if(c.tesla)w.push('Tesla: open voor alle merken?');
  const am=amStatus(c),nm=am?am.filter(a=>a.names.length&&/^(super|klein|koffie|eten)$/.test(a.k)).map(a=>a.l+': '+a.names.join(', ')).slice(0,3):[];
- const amH=am==null?`<p class="ams muted">omgeving laden…</p>`:am.length?`<p class="ams">${am.map(a=>`<span class="am ${a.st}">${a.l}${a.st==='open'?' · open':a.st==='soon'?' · sluit snel':a.st==='closed'?' · dicht':a.st==='unk'?' · ?':''}</span>`).join('')}</p>${nm.length?`<p class="nm">${esc(nm.join(' · '))}</p>`:''}`:`<p class="ams muted">Weinig bekend binnen 300 m</p>`;
+ const amH=am==null?(c.amErr||!S.busy?`<p class="ams muted">Omgeving niet gelukt<button type="button" class="retry" data-retry="1">Opnieuw</button></p>`:`<p class="ams muted">${SPIN}omgeving laden…</p>`):am.length?`<p class="ams">${am.map(a=>`<span class="am ${a.st}">${a.l}${a.st==='open'?' · open':a.st==='soon'?' · sluit snel':a.st==='closed'?' · dicht':a.st==='unk'?' · ?':''}</span>`).join('')}</p>${nm.length?`<p class="nm">${esc(nm.join(' · '))}</p>`:''}`:`<p class="ams muted">Weinig bekend binnen 300 m</p>`;
  const badge=c===S.res.bestPre?'Beste vóór je doel':c===S.res.bestPost?'Beste na je doel':'';
  const info=c.mem.length?`https://www.openstreetmap.org/${c.mem[0].type}/${c.mem[0].id}`:c.ocmUrl;
  const ll=c.lat.toFixed(6)+','+c.lon.toFixed(6);
@@ -795,7 +815,13 @@ $('#mapd').addEventListener('toggle',()=>{LS.set('mapOpen',$('#mapd').open);if($
 $('#fitroute').addEventListener('click',fitRoute);
 $('#fitwin').addEventListener('click',fitWindow);
 $('#alts').addEventListener('click',e=>{const b=e.target.closest('.alt');if(b)pickAlt(+b.dataset.i)});
-$('#lint').addEventListener('click',e=>{const b=e.target.closest('[data-map]');if(b)showOnMap(b.dataset.map)});
+$('#lint').addEventListener('click',e=>{const b=e.target.closest('[data-map]');if(b)showOnMap(b.dataset.map);if(e.target.closest('[data-retry]'))retryAm()});
+async function retryAm(){
+ if(!S.res||S.busy)return;S.busy=true;busy(true);status('Omgeving opnieuw ophalen…');renderResults();
+ try{await enrichAmenities(S.res.list,()=>renderResults());status('Omgeving bijgewerkt.')}
+ catch(e){status('De kaartserver is nog druk. Probeer het over een minuutje opnieuw.',true)}
+ finally{S.busy=false;busy(false);if(S.res){S.res.list=S.res.list.filter(passes);renderResults()}}
+}
 document.addEventListener('DOMContentLoaded',()=>{if(S.route)mapRoute(true)});
 
 /* ---------- start ---------- */
