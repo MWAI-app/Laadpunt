@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1553a8">
+<title>Laadlint</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: nuchter instrument voor onderweg; één blik moet genoeg zijn
+   IDEA: snelwegbewegwijzering die je route uitrolt als een metrolijn
+   PICTURE: het routelint zelf: laadstations op hun km-positie rond je laaddoel
+   COLOUR+TYPE: snelwegblauw, wit, signaalgeel; Overpass (Highway Gothic-familie)
+   LAYOUT: één kolom, invoer boven, lint eronder, tikvlakken van 44px+ */
+:root{color-scheme:light;--sign:#1553a8;--signd:#0f428a;--yel:#ffcf1f;--bg:#eef2f7;--card:#fff;--ink:#0d1726;--mut:#566579;--line:#d3dce8;--chip:#eaf0f8;--ok:#0b7a43;--bad:#b42318;--badbg:#fdecea;--soft:#e3ecfa}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--sign:#2f6fd0;--signd:#0d2f63;--bg:#0b1220;--card:#131d30;--ink:#e9eef6;--mut:#97a6ba;--line:#26354d;--chip:#1b2840;--ok:#56d394;--bad:#ff8f85;--badbg:#3a1d1d;--soft:#17294a}}
+:root[data-theme=dark]{color-scheme:dark;--sign:#2f6fd0;--signd:#0d2f63;--bg:#0b1220;--card:#131d30;--ink:#e9eef6;--mut:#97a6ba;--line:#26354d;--chip:#1b2840;--ok:#56d394;--bad:#ff8f85;--badbg:#3a1d1d;--soft:#17294a}
+*{box-sizing:border-box;min-width:0}
+html{overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+.wrap{max-width:720px;margin:0 auto;padding:0 max(4vw,14px)}
+h1,h2,h3,p{margin:0}
+button,input{font:inherit;color:inherit}
+a{color:inherit}
+.top{background:var(--sign);color:#fff;padding:18px 0 16px}
+.brand{display:flex;gap:12px;align-items:center;margin-bottom:14px}
+.brand svg{flex:none}
+h1{font-size:34px;line-height:1.05;font-weight:800;letter-spacing:-.01em}
+.brand p{font-size:15px;opacity:.85}
+form{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px 8px;align-items:end}
+.fld{position:relative;grid-column:1}
+.fld label{display:block;font-size:13px;font-weight:600;opacity:.85;margin:0 0 3px 2px}
+.inrow{display:flex;gap:6px}
+input[type=text],input[type=search],input[type=number],input:not([type]){width:100%;height:48px;border-radius:10px;border:2px solid transparent;padding:0 12px;background:#fff;color:#0d1726;font-size:16px}
+input:focus-visible,button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.swap{grid-column:2;grid-row:1/span 2;align-self:center;height:44px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:transparent;color:#fff;cursor:pointer}
+.sm{flex:none;height:48px;padding:0 14px;border-radius:10px;border:2px solid rgba(255,255,255,.6);background:transparent;color:#fff;font-weight:700;cursor:pointer}
+#plan{grid-column:1/span 2}
+.primary{height:52px;border:0;border-radius:12px;background:var(--yel);color:#0d1726;font-weight:800;font-size:17px;cursor:pointer;padding:0 18px}
+.primary:disabled{opacity:.55;cursor:wait}
+.ghostb{font-size:16px;height:52px;border-radius:12px;border:2px solid var(--sign);background:transparent;color:var(--sign);font-weight:800;cursor:pointer;padding:0 14px}
+:root[data-theme=dark] .ghostb{color:#cfe0ff}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .ghostb{color:#cfe0ff}}
+.sug{position:absolute;z-index:20;left:0;right:0;top:100%;margin:4px 0 0;padding:4px;list-style:none;background:#fff;color:#0d1726;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.sug button{display:block;width:100%;min-height:44px;text-align:left;border:0;background:none;padding:8px 10px;border-radius:8px;cursor:pointer;color:#0d1726}
+.sug button:hover,.sug button:focus{background:#eaf0f8}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+#recent{margin-top:12px}
+.chip{min-height:36px;padding:0 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);cursor:pointer;font-weight:600;font-size:14px}
+.top .chip{border-color:rgba(255,255,255,.45);background:rgba(255,255,255,.08);color:#fff}
+.chip[aria-pressed=true]{background:var(--sign);border-color:var(--sign);color:#fff}
+.intro{margin:18px 0;padding:16px 18px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.intro ol{margin:8px 0 0;padding-left:20px}
+.intro li{margin:4px 0}
+#tripbox{margin-top:16px}
+.sum{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline}
+.sum b{font-size:22px;font-weight:800;line-height:1.15}
+.sum span{color:var(--mut);font-size:15px}
+.sum button{border:0;background:none;color:var(--sign);text-decoration:underline;cursor:pointer;padding:0;font-size:15px}
+.fig{position:relative;height:64px;margin:8px 0 4px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.rl{fill:var(--line)}.rd{fill:var(--mut);opacity:.5}.wn{fill:var(--yel);opacity:.45}.tk{stroke:var(--mut);stroke-width:1}
+.tx{fill:var(--mut);font-size:13px;font-family:inherit}.tg{stroke:var(--ink);stroke-width:2.5}
+.cd3{fill:var(--yel);stroke:#0d1726;stroke-width:1.2}.cd2{fill:var(--sign)}.cd1{fill:var(--mut)}.me{fill:var(--ink)}
+.ctl{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+.ahead{display:grid;grid-template-columns:56px minmax(0,1fr) 56px;align-items:center;text-align:center}
+.round{width:56px;height:56px;border-radius:50%;border:2px solid var(--line);background:var(--chip);font-size:28px;font-weight:800;cursor:pointer;line-height:1}
+.aout small{display:block;color:var(--mut);font-size:14px;font-weight:600}
+output{display:block;font-size:clamp(40px,12vw,52px);font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:44px;accent-color:var(--sign);margin:4px 0}
+.row,.frow{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;margin-top:10px}
+.lab{font-size:14px;font-weight:600;color:var(--mut)}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg button{min-width:48px;min-height:40px;padding:0 10px;border-radius:9px;border:1.5px solid var(--line);background:var(--chip);font-weight:700;cursor:pointer;font-size:15px}
+.seg button[aria-pressed=true]{background:var(--sign);color:#fff;border-color:var(--sign)}
+.where{margin-top:10px;font-size:15px;color:var(--mut)}
+.where b{color:var(--ink)}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:12px}
+details{margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+summary{min-height:48px;display:flex;align-items:center;gap:8px;padding:0 14px;cursor:pointer;font-weight:800;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";margin-left:auto;width:9px;height:9px;border-right:2.5px solid var(--mut);border-bottom:2.5px solid var(--mut);transform:rotate(45deg) translateY(-3px)}
+details[open] summary::after{transform:rotate(-135deg)}
+summary span{font-weight:600;color:var(--mut);font-size:14px}
+.dbody{padding:0 14px 14px}
+.tog{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
+.tog input{width:22px;height:22px;accent-color:var(--sign);flex:none}
+.dbody input:not([type=checkbox]){border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+.hrow{display:flex;align-items:center;gap:6px;max-width:150px}
+.muted{color:var(--mut);font-size:14px}
+#status{min-height:24px;margin:14px 2px 6px;font-size:15px;color:var(--mut)}
+#status.err{color:var(--bad);font-weight:600}
+#status button{margin-left:8px;min-height:36px;border-radius:8px;border:1.5px solid currentColor;background:none;padding:0 10px;font-weight:700;cursor:pointer;color:inherit}
+.sign{background:var(--sign);color:#fff;border-radius:14px;padding:12px 14px;margin-bottom:12px;border:3px solid #fff;box-shadow:0 0 0 1.5px var(--sign)}
+.sign .tr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 10px;padding:6px 0;align-items:baseline}
+.sign .tr+.tr{border-top:1px solid rgba(255,255,255,.3)}
+.sign .tl{grid-row:1/span 2;background:var(--yel);color:#0d1726;font-weight:800;font-size:13px;border-radius:6px;padding:2px 7px;align-self:center}
+.sign b{font-size:18px;line-height:1.2}
+.sign span:not(.tl){font-size:14px;opacity:.9}
+.sign .sp{margin-top:8px;min-height:40px;border-radius:9px;border:1.5px solid rgba(255,255,255,.7);background:transparent;color:#fff;font-weight:700;padding:0 12px;cursor:pointer}
+.cap{font-size:13px;color:var(--mut);margin:0 0 4px 2px}
+.lint{list-style:none;margin:0;padding:0;position:relative;transition:opacity .25s}
+.lint.stale{opacity:.5}
+.lint::before{content:"";position:absolute;left:69px;top:14px;bottom:14px;width:6px;border-radius:3px;background:var(--sign)}
+.st{display:grid;grid-template-columns:50px 24px minmax(0,1fr);gap:0 10px;align-items:start;padding:5px 0;position:relative}
+.km{text-align:right;padding-top:12px}
+.km b{display:block;font-size:22px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.km small{font-size:13px;color:var(--mut);font-weight:600}
+.dot{width:24px;height:24px;margin-top:12px;border-radius:50%;background:var(--card);border:5px solid var(--sign);position:relative;z-index:1}
+.st.k3 .dot{border-color:#0d1726;background:var(--yel)}
+.st.k1 .dot{border-color:var(--mut)}
+.goal .dot{border-radius:5px;transform:rotate(45deg) scale(.9);background:var(--yel);border-color:#0d1726}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 13px}
+.st.pick .card{border:2.5px solid var(--sign)}
+.goalc{background:var(--yel);color:#0d1726;border:0;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline}
+.goalc b{font-size:17px}
+.best{display:inline-block;font-style:normal;font-size:13px;font-weight:800;color:#fff;background:var(--sign);border-radius:6px;padding:1px 8px;margin-bottom:5px}
+h3{font-size:18px;line-height:1.2;font-weight:800}
+.meta{font-size:14px;color:var(--mut);margin-top:1px}
+.bs,.ws,.ams{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.b{display:inline-flex;align-items:center;min-height:26px;padding:0 8px;border-radius:7px;font-size:14px;font-weight:700;background:var(--chip);white-space:nowrap}
+.b.k3{background:var(--yel);color:#0d1726}.b.k2{background:var(--sign);color:#fff}.b.k1,.b.k0{color:var(--mut)}
+.b.inf{background:transparent;border:1.5px dashed var(--sign)}
+.b.warn{background:var(--badbg);color:var(--bad)}
+.ws .b{white-space:normal;padding-block:3px}
+.am{font-size:13px;padding:2px 9px;border-radius:999px;border:1.5px solid var(--line);white-space:nowrap}
+.am.open,.am.yes{border-color:var(--ok);color:var(--ok);font-weight:700}
+.am.closed{opacity:.6;text-decoration:line-through}
+.nm{font-size:13px;color:var(--mut);margin-top:4px}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 12px;font-size:15px;border-radius:10px;background:var(--sign);color:#fff;font-weight:800;text-decoration:none}
+.btn.ghost{background:var(--chip);color:inherit;font-weight:700}
+.rel{font-size:13px;color:var(--mut);margin-top:8px}
+.gap{display:grid;grid-template-columns:50px 24px minmax(0,1fr);gap:0 10px}
+.gap span{grid-column:3;font-size:13px;color:var(--mut);font-weight:600;padding:0 4px}
+.empty .card{grid-column:3}
+footer{margin:22px 0 30px;font-size:13px;color:var(--mut)}
+footer p+p{margin-top:6px}
+@media(max-width:380px){.st,.gap{grid-template-columns:42px 24px minmax(0,1fr);gap:0 8px}.lint::before{left:59px}.km b{font-size:19px}}
+@media(prefers-reduced-motion:reduce){.lint{transition:none}}
+</style>
+</head>
+<body>
+<header class="top">
+ <div class="wrap">
+  <div class="brand">
+   <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect x="16" y="2" width="8" height="36" rx="4" fill="#fff"/><circle cx="20" cy="10" r="5" fill="#1553a8" stroke="#fff" stroke-width="2"/><circle cx="20" cy="21" r="6.5" fill="#ffcf1f" stroke="#0d1726" stroke-width="2"/><circle cx="20" cy="31" r="5" fill="#1553a8" stroke="#fff" stroke-width="2"/></svg>
+   <div><h1>Laadlint</h1><p>Laadpalen rond het punt waar jij wilt laden</p></div>
+  </div>
+  <form id="tripf" autocomplete="off">
+   <div class="fld"><label for="from">Van</label>
+    <div class="inrow"><input id="from" type="search" placeholder="Plaats of adres" enterkeyhint="next"><button type="button" id="here" class="sm">Hier</button></div>
+    <ul id="from-s" class="sug" hidden></ul></div>
+   <button type="button" id="swap" class="swap" aria-label="Van en naar omwisselen"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M5 2v13M2 12l3 3 3-3M13 16V3M10 6l3-3 3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+   <div class="fld"><label for="to">Naar</label>
+    <input id="to" type="search" placeholder="Bestemming" enterkeyhint="go">
+    <ul id="to-s" class="sug" hidden></ul></div>
+   <button id="plan" class="primary" type="submit">Plan reis</button>
+  </form>
+  <div id="recent" class="chips"></div>
+ </div>
+</header>
+
+<main class="wrap">
+ <div id="intro" class="intro">
+  <b>Zo werkt het</b>
+  <ol><li>Vul je reis in en tik op Plan reis.</li><li>Kies over hoeveel kilometer je ongeveer wilt laden.</li><li>Laadlint zoekt snelladers vóór en na dat punt, met omrijtijd en wat er open is als je aankomt.</li></ol>
+ </div>
+
+ <section id="tripbox" hidden>
+  <div class="sum"><b id="tripname"></b><span id="tripmeta"></span></div>
+  <div class="fig"><svg id="bar" role="img" aria-label="Overzicht van de route met zoekvenster"></svg></div>
+  <div class="ctl">
+   <div class="ahead">
+    <button type="button" id="minus" class="round" aria-label="10 km eerder">−</button>
+    <div class="aout"><small>Laden over ca.</small><output id="aout">100 km</output></div>
+    <button type="button" id="plus" class="round" aria-label="10 km later">+</button>
+   </div>
+   <input type="range" id="ahead" min="0" max="100" step="5" aria-label="Laden over aantal kilometer">
+   <div class="chips" id="quick"></div>
+   <div class="row"><span class="lab">Zoek rond je doel</span><div class="seg" id="winseg"></div></div>
+   <p id="where" class="where"></p>
+   <div class="row2"><button type="button" id="gps" class="ghostb">Ik ben nu hier</button><button type="button" id="go" class="primary">Zoek laadpalen</button></div>
+  </div>
+  <details id="filt">
+   <summary>EQV-filter <span id="fsum"></span></summary>
+   <div class="dbody">
+    <div class="frow"><span class="lab">Minimaal vermogen</span><div class="seg" id="kwseg"></div></div>
+    <div class="frow"><span class="lab">Max. afstand tot de route</span><div class="seg" id="dseg"></div></div>
+    <label class="tog"><input type="checkbox" id="fccs"><span>Alleen CCS (snelladen voor de EQV)</span></label>
+    <label class="tog"><input type="checkbox" id="funk"><span>Ook laders met onbekend vermogen</span></label>
+    <label class="tog"><input type="checkbox" id="fgar"><span>Parkeergarages vermijden (hefdak)</span></label>
+    <div class="frow"><label class="lab" for="fh">Hoogte van je bus</label><div class="hrow"><input id="fh" type="number" step="0.01" min="1.5" max="3.5" inputmode="decimal"><span>m</span></div></div>
+   </div>
+  </details>
+ </section>
+
+ <p id="status" role="status" aria-live="polite"></p>
+ <section id="tip" class="sign" hidden></section>
+ <p id="cap" class="cap" hidden></p>
+ <ol id="lint" class="lint"></ol>
+
+ <details id="set">
+  <summary>Instellingen</summary>
+  <div class="dbody">
+   <label class="lab" for="ocm">Open Charge Map API-key (optioneel)</label>
+   <div class="inrow" style="margin-top:4px"><input id="ocm" type="text" placeholder="Plak hier je key" spellcheck="false"><button type="button" id="ocmsave" class="ghostb" style="height:48px">Bewaar</button></div>
+   <p class="muted" style="margin-top:6px">Met een gratis key vult Laadlint ontbrekend vermogen en aansluitingen aan uit Open Charge Map. Aanvragen kan via <a href="https://openchargemap.org/site/develop/api" target="_blank" rel="noopener">openchargemap.org</a>.</p>
+   <label class="tog" style="margin-top:8px"><input type="checkbox" id="wake"><span>Scherm aan houden tijdens de rit</span></label>
+  </div>
+ </details>
+
+ <footer>
+  <p>Data © OpenStreetMap-bijdragers (ODbL) via Overpass API · routes OSRM (FOSSGIS) · adressen Photon en Nominatim · optioneel Open Charge Map. Bezetting en prijzen zitten niet in deze bronnen.</p>
+  <p>Laat de bijrijder bedienen, of gebruik de app vóór vertrek en bij stops.</p>
+ </footer>
+</main>
+
+<script>
+(()=>{'use strict';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS={get(k,d){try{const v=localStorage.getItem('laadlint.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('laadlint.'+k,JSON.stringify(v))}catch(e){}}};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+const CC='nl,be,lu,de,fr', BBOX='-5.6,41.2,15.6,55.3';
+const OSRM=['https://routing.openstreetmap.de/routed-car','https://router.project-osrm.org'];
+const OVP=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+const FAST_RX=/fastned|ionity|supercharger|tesla|electra|zunder|atlante|ewiva|power ?dot|aral pulse|bp pulse|hypercharger|\bhpc\b|schnelllade|schnellade|snellaad|snellader|ultra ?(fast|snel|schnell)|ladepark|fastcharg|rapid/i;
+const SERVER_RX='fastned|ionity|supercharger|tesla|electra|zunder|atlante|ewiva|powerdot|power dot|pulse|hyper|hpc|schnell|snellaad|ultra|ladepark|fast|rapid|hub';
+const AM=[['toilet','Toilet'],['koffie','Koffie'],['eten','Eten'],['bakker','Bakker'],['super','Supermarkt'],['tank','Tankshop'],['spelen','Speeltuin'],['groen','Groen']];
+const NEEDS_OH={koffie:1,eten:1,bakker:1,super:1,tank:1};
+const AMW={toilet:1,koffie:1,eten:1,bakker:.7,super:.7,tank:.3,spelen:.4,groen:.5};
+
+const S={from:null,to:null,route:null,offsetKm:0,ahead:LS.get('ahead',100),win:LS.get('win',25),
+ f:Object.assign({minKW:50,ccs:true,unknown:false,maxDist:2,garage:true,height:2.0},LS.get('filters',{})),
+ ocmKey:LS.get('ocmKey',''),cache:new Map(),res:null,busy:false,again:false,place:{},goalPlace:''};
+
+/* ---------- netwerk ---------- */
+async function getJSON(url,opt={},ms=25000){
+ const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
+ try{const r=await fetch(url,{...opt,signal:c.signal});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}
+ catch(e){if(e.name==='AbortError')throw new Error('time-out');throw e}
+ finally{clearTimeout(t)}
+}
+async function osrm(path){let err;for(const b of OSRM){try{const j=await getJSON(b+path);if(j.code&&j.code!=='Ok')throw new Error(j.message||j.code);return j}catch(e){err=e}}throw new Error('Routeservice niet bereikbaar ('+err.message+')')}
+async function overpass(q){let err;for(const u of OVP){try{return await getJSON(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)},70000)}catch(e){err=e}}throw new Error('Laadpaaldata niet bereikbaar ('+err.message+')')}
+
+/* ---------- geometrie ---------- */
+const rad=d=>d*Math.PI/180;
+function dist(a,b){const dLa=rad(b[0]-a[0]),dLo=rad(b[1]-a[1]);const h=Math.sin(dLa/2)**2+Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(dLo/2)**2;return 12742000*Math.asin(Math.min(1,Math.sqrt(h)))}
+function idxAt(m){const d=S.route.cumD;let lo=0,hi=d.length-1;while(lo<hi){const mid=(lo+hi+1)>>1;if(d[mid]<=m)lo=mid;else hi=mid-1}return Math.min(lo,d.length-2)}
+function atKm(km){const r=S.route,m=Math.max(0,Math.min(r.dist,km*1000)),i=idxAt(m),seg=r.cumD[i+1]-r.cumD[i],f=seg>0?(m-r.cumD[i])/seg:0,a=r.c[i],b=r.c[i+1];return{lat:a[0]+f*(b[0]-a[0]),lon:a[1]+f*(b[1]-a[1]),t:r.cumT[i]+f*(r.cumT[i+1]-r.cumT[i]),i}}
+function project(p,i0,i1){
+ const r=S.route;i0=Math.max(0,i0);i1=Math.min(r.c.length-1,i1);if(i1<=i0){i0=0;i1=r.c.length-1}
+ const kx=Math.cos(rad(p[0]))*111320,ky=110540;let best={d:Infinity,i:i0,f:0};
+ for(let i=i0;i<i1;i++){const a=r.c[i],b=r.c[i+1];const ax=(a[1]-p[1])*kx,ay=(a[0]-p[0])*ky,dx=(b[1]-a[1])*kx,dy=(b[0]-a[0])*ky,L=dx*dx+dy*dy;let f=L>0?-(ax*dx+ay*dy)/L:0;f=f<0?0:f>1?1:f;const d=Math.hypot(ax+f*dx,ay+f*dy);if(d<best.d)best={d,i,f}}
+ const {i,f}=best;return{d:best.d,km:(r.cumD[i]+f*(r.cumD[i+1]-r.cumD[i]))/1000,t:r.cumT[i]+f*(r.cumT[i+1]-r.cumT[i])}
+}
+function encPoly(pts){let out='',pa=0,pb=0;const enc=v=>{v=v<0?~(v<<1):v<<1;let s='';while(v>=0x20){s+=String.fromCharCode((0x20|(v&0x1f))+63);v>>=5}return s+String.fromCharCode(v+63)};for(const [la,lo] of pts){const a=Math.round(la*1e5),b=Math.round(lo*1e5);out+=enc(a-pa)+enc(b-pb);pa=a;pb=b}return out}
+
+/* ---------- opmaak ---------- */
+const fmtKm=k=>k<10?(Math.round(k*10)/10).toString().replace('.',','):Math.round(k).toString();
+const fmtDur=s=>{const m=Math.round(s/60);return m<60?m+' min':Math.floor(m/60)+' u '+String(m%60).padStart(2,'0')};
+const clock=d=>d.toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
+const totKm=()=>S.route.dist/1000;
+const targetKm=()=>Math.min(totKm(),S.offsetKm+S.ahead);
+function etaAt(km){return new Date(Date.now()+Math.max(0,atKm(km).t-atKm(S.offsetKm).t)*1000)}
+function detTxt(c){return c.detour==null?fmtKm(c.dRoute/1000)+' km van route':c.detour<90?'aan de route':'+'+Math.round(c.detour/60)+' min'}
+const kwTxt=c=>c.kw?Math.round(c.kw)+' kW':c.inferred?'snel?':'kW ?';
+
+/* ---------- openingstijden (bewust behoudend: twijfel = onbekend) ---------- */
+const DAYS=['Mo','Tu','We','Th','Fr','Sa','Su'];
+function ohOpenAt(oh,date){
+ if(!oh)return null;oh=String(oh).trim();
+ if(/^24\/7$/.test(oh))return true;
+ if(/\|\||sunrise|sunset|dawn|dusk|week|\[|"|\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|easter|SH)\b|\+/.test(oh))return null;
+ const sched=DAYS.map(()=>null);
+ for(let rule of oh.split(';')){
+  rule=rule.trim();if(!rule)continue;
+  let days=new Set([0,1,2,3,4,5,6]),tp=rule;
+  if(/^(Mo|Tu|We|Th|Fr|Sa|Su|PH)\b/.test(rule)){
+   const m=rule.match(/^([A-Za-z,\- ]+?)\s+([0-9].*|off|closed)$/i);if(!m)return null;
+   const toks=m[1].split(',').map(s=>s.trim()).filter(s=>s&&s!=='PH');if(!toks.length)continue;
+   days=new Set();tp=m[2];
+   for(const tk of toks){const r=tk.match(/^(Mo|Tu|We|Th|Fr|Sa|Su)(?:-(Mo|Tu|We|Th|Fr|Sa|Su))?$/);if(!r)return null;const a=DAYS.indexOf(r[1]),b=r[2]?DAYS.indexOf(r[2]):a;for(let i=a;;i=(i+1)%7){days.add(i);if(i===b)break}}
+  }
+  tp=tp.trim();let iv;
+  if(/^(off|closed)$/i.test(tp))iv=[];
+  else{iv=[];for(const sp of tp.split(',')){const r=sp.trim().match(/^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$/);if(!r)return null;const a=+r[1]*60+ +r[2];let b=+r[3]*60+ +r[4];if(b<=a)b+=1440;iv.push([a,b])}}
+  for(const d of days)sched[d]=iv;
+ }
+ if(sched.every(x=>x===null))return null;
+ const dow=(date.getDay()+6)%7,mins=date.getHours()*60+date.getMinutes(),prev=sched[(dow+6)%7],today=sched[dow];
+ if(prev)for(const [,b] of prev)if(b>1440&&mins<b-1440)return true;
+ if(!today)return false;
+ for(const [a,b] of today)if(mins>=a&&mins<b)return true;
+ return false;
+}
+
+/* ---------- adressen ---------- */
+async function photon(q){
+ const j=await getJSON(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&bbox=${BBOX}`,{},10000);
+ return(j.features||[]).map(f=>{const p=f.properties||{},[lon,lat]=f.geometry.coordinates;const main=p.name||[p.street,p.housenumber].filter(Boolean).join(' ')||p.city||'?';const sub=[p.city&&p.city!==main?p.city:'',p.countrycode].filter(Boolean).join(', ');return{label:main+(sub?', '+sub:''),short:main,lat,lon}});
+}
+async function nominatim(q){
+ const j=await getJSON(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=${CC}&accept-language=nl&q=${encodeURIComponent(q)}`,{},12000);
+ if(!j.length)throw new Error(`"${q}" niet gevonden`);
+ return{label:j[0].display_name.split(',').slice(0,2).join(','),short:j[0].name||q,lat:+j[0].lat,lon:+j[0].lon};
+}
+async function reverse(lat,lon){
+ const k=lat.toFixed(2)+','+lon.toFixed(2);if(k in S.place)return S.place[k];
+ const j=await getJSON(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=nl&lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}`,{},10000);
+ const a=j.address||{},n=a.city||a.town||a.village||a.municipality||a.county||'';
+ return S.place[k]=n?n+(a.country_code&&a.country_code!=='nl'?' ('+a.country_code.toUpperCase()+')':''):'';
+}
+function getPos(){return new Promise((res,rej)=>{if(!navigator.geolocation)return rej(new Error('Geen locatie beschikbaar in deze browser'));navigator.geolocation.getCurrentPosition(p=>res({lat:p.coords.latitude,lon:p.coords.longitude}),e=>rej(new Error(e.code===1?'Locatietoegang geweigerd':'Locatie niet gevonden')),{enableHighAccuracy:true,timeout:15000,maximumAge:5000})})}
+
+/* ---------- laadpalen ---------- */
+function parsePower(v){let mx=0;for(const m of String(v).matchAll(/(\d+(?:[.,]\d+)?)\s*(kw|kva|w)?/gi)){let n=parseFloat(m[1].replace(',','.'));const u=(m[2]||'').toLowerCase();if(u==='w'||(!u&&n>1000))n/=1000;if(n<=1000)mx=Math.max(mx,n)}return mx}
+function parseH(v){if(!v)return null;const m=String(v).match(/(\d+(?:[.,]\d+)?)/);if(!m)return null;let n=parseFloat(m[1].replace(',','.'));if(n>10)n/=100;return n}
+function parseOSM(e){
+ const t=e.tags||{},lat=e.lat??e.center?.lat,lon=e.lon??e.center?.lon;if(lat==null)return null;
+ if(/^(private|no)$/.test(t.access||''))return null;
+ let kw=0,ccs=null,ccsN=0,sock=false;
+ for(const k in t){const v=t[k];
+  if(/^socket:[a-z0-9_]+$/.test(k)){sock=true;if(/^socket:(type2_combo|ccs|type1_combo)$/.test(k)){const n=parseInt(v,10);if(n>0||v==='yes'){ccs=true;ccsN+=n>0?n:0}}}
+  else if(/^socket:[a-z0-9_]+:output$/.test(k)||k==='charging_station:output'||k==='maxpower')kw=Math.max(kw,parsePower(v));
+ }
+ if(sock&&ccs===null)ccs=false;
+ const who=[t.name,t.brand,t.operator,t.network].filter(Boolean).join(' '),lvl=parseFloat(t.level);
+ const gt=/^(underground|indoor)$/.test(t.location||'')||lvl<0||/^(multi-storey|underground)$/.test(t.parking||'');
+ return{src:'osm',mem:[{type:e.type,id:e.id}],id:e.type+e.id,lat,lon,tags:t,n:1,
+  name:t.name||t.brand||t.operator||t.network||'Laadstation',op:[t.operator,t.brand,t.network].find(x=>x&&x!==t.name)||'',
+  kw,ccs,ccsN,cap:parseInt(t.capacity,10)||0,inferred:!kw&&FAST_RX.test(who)&&!/destination/i.test(who),tesla:/tesla|supercharger/i.test(who),
+  cust:t.access==='customers',oh:t.opening_hours||'',garageTag:gt,garage:gt,garageH:parseH(t.maxheight)};
+}
+function cluster(list){
+ const out=[];
+ for(const c of list){
+  const k=(c.tags.brand||c.tags.operator||'').toLowerCase();
+  const m=out.find(o=>Math.abs(o.lat-c.lat)<.001&&Math.abs(o.lon-c.lon)<.0015&&dist([o.lat,o.lon],[c.lat,c.lon])<70&&(!k||!o._k||o._k===k));
+  if(!m){c._k=k;out.push(c);continue}
+  m.kw=Math.max(m.kw,c.kw);m.ccsN+=c.ccsN;if(c.ccs)m.ccs=true;else if(m.ccs===null)m.ccs=c.ccs;
+  m.cap+=c.cap;m.n++;m.mem.push(...c.mem);m.inferred=!m.kw&&(m.inferred||c.inferred);m.tesla=m.tesla||c.tesla;
+  m.garageTag=m.garageTag||c.garageTag;m.garage=m.garageTag;m.garageH=m.garageH||c.garageH;m.cust=m.cust&&c.cust;
+  if(m.name==='Laadstation'&&c.name!=='Laadstation')m.name=c.name;if(!m.oh)m.oh=c.oh;if(!m.op)m.op=c.op;if(!m._k)m._k=k;
+ }
+ out.forEach(o=>{if(!o.cap&&o.n>1)o.cap=o.n});
+ return out;
+}
+async function ocm(pts){
+ const u='https://api.openchargemap.io/v3/poi/?output=json&compact=false&verbose=false&maxresults=500&distanceunit=KM&distance='+S.f.maxDist+'&polyline='+encodeURIComponent(encPoly(pts.map(p=>[p.lat,p.lon])))+'&key='+encodeURIComponent(S.ocmKey);
+ const j=await getJSON(u,{},25000);
+ return(Array.isArray(j)?j:[]).filter(p=>!(p.StatusType&&p.StatusType.IsOperational===false)&&![2,6].includes(p.UsageTypeID)).map(p=>{
+  const a=p.AddressInfo||{};let kw=0,ccs=null,n=0;
+  for(const c of p.Connections||[]){kw=Math.max(kw,+c.PowerKW||0);if(c.ConnectionTypeID===33||c.ConnectionTypeID===32){ccs=true;n+=c.Quantity||1}else if(ccs===null)ccs=false}
+  const op=p.OperatorInfo&&p.OperatorInfo.Title&&!/unknown/i.test(p.OperatorInfo.Title)?p.OperatorInfo.Title:'';
+  return{src:'ocm',mem:[],id:'ocm'+p.ID,lat:a.Latitude,lon:a.Longitude,tags:{},n:1,name:a.Title||op||'Laadstation',op,kw,ccs,ccsN:n,cap:p.NumberOfPoints||0,
+   inferred:!kw&&FAST_RX.test(op+' '+(a.Title||'')),tesla:/tesla/i.test(op),cust:false,oh:'',garageTag:false,garage:false,garageH:null,ocmUrl:'https://openchargemap.org/site/poi/details/'+p.ID};
+ }).filter(o=>o.lat!=null);
+}
+function mergeOCM(list,oc){
+ for(const o of oc){
+  const m=list.find(c=>c.src==='osm'&&dist([c.lat,c.lon],[o.lat,o.lon])<130);
+  if(!m){list.push(o);continue}
+  if(!m.kw&&o.kw){m.kw=o.kw;m.kwSrc='OCM';m.inferred=false}
+  if(m.ccs===null&&o.ccs!==null)m.ccs=o.ccs;if(!m.ccsN&&o.ccsN)m.ccsN=o.ccsN;if(!m.cap&&o.cap)m.cap=o.cap;if(!m.op&&o.op)m.op=o.op;m.ocmUrl=o.ocmUrl;
+ }
+ return list;
+}
+function passes(c){
+ const f=S.f;
+ if(c.dRoute>f.maxDist*1000)return false;
+ if(f.ccs&&c.ccs===false)return false;
+ if(f.minKW>0&&c.kw&&c.kw<f.minKW)return false;
+ if(!c.kw&&!c.inferred&&!f.unknown&&f.minKW>0)return false;
+ if(f.ccs&&c.ccs===null&&!c.inferred&&!(c.kw>=50)&&!f.unknown)return false;
+ if(f.garage&&c.garage&&!(c.garageH&&c.garageH>=f.height))return false;
+ return true;
+}
+function amQuery(set,c){
+ const ar=r=>set?`(around${set}:${r})`:`(around:${r},${c.lat.toFixed(6)},${c.lon.toFixed(6)})`;
+ return`nwr${ar(300)}["amenity"~"^(toilets|cafe|restaurant|fast_food|fuel)$"];nwr${ar(300)}["shop"~"^(bakery|supermarket|convenience)$"];nwr${ar(300)}["leisure"~"^(playground|park)$"];way${ar(300)}["landuse"="forest"];way${ar(300)}["natural"="wood"];nwr${ar(60)}["amenity"="parking"]["parking"~"^(multi-storey|underground)$"];way${ar(60)}["building"="parking"];nwr${ar(400)}["highway"~"^(services|rest_area)$"];`;
+}
+async function enrichAmenities(list){
+ const todo=list.filter(c=>!c.am);if(!todo.length)return;
+ const mem=todo.flatMap(c=>c.mem),nodes=mem.filter(m=>m.type==='node').map(m=>m.id),ways=mem.filter(m=>m.type==='way').map(m=>m.id),other=todo.filter(c=>!c.mem.length);
+ const parts=[];let q='[out:json][timeout:45];';
+ if(nodes.length||ways.length){q+='('+(nodes.length?`node(id:${nodes.join(',')});`:'')+(ways.length?`way(id:${ways.join(',')});`:'')+')->.c;';parts.push(amQuery('.c'))}
+ other.forEach(c=>parts.push(amQuery(null,c)));
+ q+='('+parts.join('')+');out center tags;';
+ const j=await overpass(q);
+ const els=(j.elements||[]).map(e=>({t:e.tags||{},lat:e.lat??e.center?.lat,lon:e.lon??e.center?.lon})).filter(e=>e.lat!=null);
+ for(const c of todo){
+  const am={};const near=r=>els.filter(e=>dist([c.lat,c.lon],[e.lat,e.lon])<=r);
+  const put=(k,e)=>(am[k]=am[k]||[]).push(e);
+  for(const e of near(1000)){const t=e.t,d=dist([c.lat,c.lon],[e.lat,e.lon]);
+   if(d<=350){if(t.amenity==='toilets')put('toilet',e);else if(t.amenity==='cafe')put('koffie',e);else if(t.amenity==='restaurant'||t.amenity==='fast_food')put('eten',e);else if(t.shop==='bakery')put('bakker',e);else if(t.shop==='supermarket'||t.shop==='convenience')put('super',e);else if(t.amenity==='fuel')put('tank',e);else if(t.leisure==='playground')put('spelen',e)}
+   if(t.leisure==='park'||t.landuse==='forest'||t.natural==='wood')put('groen',e);
+   if(d<=75&&(t.parking==='multi-storey'||t.parking==='underground'||t.building==='parking')){c.garage=true;c.garageH=c.garageH||parseH(t.maxheight)}
+   if(d<=500&&/^(services|rest_area)$/.test(t.highway||'')&&t.name&&!c.area)c.area=t.name;
+  }
+  if(c.tags.toilets==='yes')put('toilet',{t:{},lat:c.lat,lon:c.lon});
+  c.am=am;
+ }
+}
+async function detours(list){
+ const todo=list.filter(c=>c.detour===undefined),tot=totKm();
+ for(let s=0;s<todo.length;s+=33){
+  if(s)await sleep(1100);
+  const part=todo.slice(s,s+33),co=[],src=[],dst=[];
+  part.forEach((c,i)=>{const A=atKm(Math.max(0,c.km-2)),B=atKm(Math.min(tot,c.km+2));c._ab=B.t-A.t;co.push(A,{lat:c.lat,lon:c.lon},B);src.push(3*i,3*i+1);dst.push(3*i+1,3*i+2)});
+  const j=await osrm(`/table/v1/driving/${co.map(p=>p.lon.toFixed(5)+','+p.lat.toFixed(5)).join(';')}?sources=${src.join(';')}&destinations=${dst.join(';')}`);
+  part.forEach((c,i)=>{const x=j.durations?.[2*i]?.[2*i],y=j.durations?.[2*i+1]?.[2*i+1];c.detour=(x==null||y==null)?null:Math.max(0,x+y-c._ab);c.farSide=c.detour!=null&&c.dRoute<500&&c.detour>360});
+ }
+}
+function amStatus(c){
+ if(!c.am)return null;const eta=etaAt(c.km),out=[];
+ for(const [k,l] of AM){const arr=c.am[k];if(!arr||!arr.length)continue;let st='yes';
+  if(NEEDS_OH[k]){const s=arr.map(e=>ohOpenAt(e.t.opening_hours,eta));st=s.includes(true)?'open':s.includes(null)?'unk':'closed'}
+  else if(k==='toilet'){const s=arr.map(e=>e.t.opening_hours?ohOpenAt(e.t.opening_hours,eta):true);st=s.includes(true)?'yes':s.includes(null)?'unk':'closed'}
+  out.push({k,l,st,names:[...new Set(arr.map(e=>e.t.name||e.t.brand).filter(Boolean))].slice(0,2)});
+ }
+ return out;
+}
+const chargerClosed=c=>!!c.oh&&ohOpenAt(c.oh,etaAt(c.km))===false;
+function computeScores(){
+ if(!S.res)return;const tg=S.res.target;
+ for(const c of S.res.list){
+  let v=0;for(const a of amStatus(c)||[])v+=a.st==='closed'?0:a.st==='unk'?AMW[a.k]*.5:AMW[a.k];c.value=Math.min(4,v);
+  let s=c.kw>=150?2.7:c.kw>=100?2.5:c.kw>=50?2:c.inferred?2:c.kw>0?.6:.5;
+  s+=Math.min(c.cap||c.ccsN||1,8)*.08;
+  s-=c.detour!=null?c.detour/60*.25:c.dRoute/1000*.8;
+  s+=c.value*.45;if(chargerClosed(c))s-=5;if(c.garage)s-=1.5;if(c.farSide)s-=2;
+  s-=Math.abs(c.km-tg)/Math.max(5,S.win)*.9;c.score=s;
+ }
+ const best=a=>a.reduce((m,c)=>!m||c.score>m.score?c:m,null);
+ S.res.bestPre=best(S.res.list.filter(c=>c.km<=tg));S.res.bestPost=best(S.res.list.filter(c=>c.km>tg));
+}
+
+/* ---------- reis ---------- */
+function buildRoute(rt,from,to){
+ const c=rt.geometry.coordinates.map(([x,y])=>[y,x]),a=rt.legs&&rt.legs[0]&&rt.legs[0].annotation;
+ const ok=a&&a.distance&&a.distance.length===c.length-1,okT=ok&&a.duration&&a.duration.length===c.length-1;
+ const cumD=[0],cumT=[0];
+ for(let i=0;i<c.length-1;i++){cumD.push(cumD[i]+(ok?a.distance[i]:dist(c[i],c[i+1])));cumT.push(cumT[i]+(okT?a.duration[i]:0))}
+ const D=cumD[cumD.length-1]||1;if(!okT)for(let i=0;i<cumT.length;i++)cumT[i]=rt.duration*cumD[i]/D;
+ return{c,cumD,cumT,dist:D,dur:cumT[cumT.length-1],from,to,at:Date.now()};
+}
+function saveRoute(){const r=S.route;LS.set('route',{...r,c:r.c.map(p=>[+p[0].toFixed(5),+p[1].toFixed(5)]),cumD:r.cumD.map(v=>Math.round(v)),cumT:r.cumT.map(v=>Math.round(v))})}
+function addRecent(f,t){const key=f.short+'→'+t.short;const r=LS.get('recent',[]).filter(x=>x.key!==key);r.unshift({key,from:f,to:t});LS.set('recent',r.slice(0,5));renderRecent()}
+async function useHere(){status('Locatie bepalen…');const p=await getPos();S.from={gps:true,label:'Huidige locatie',short:'Huidige locatie',...p};$('#from').value='Huidige locatie';status('')}
+async function plan(){
+ if(S.busy)return;S.busy=true;busy(true);
+ try{
+  if(!S.from){const v=$('#from').value.trim();if(!v)throw new Error('Vul een vertrekpunt in of tik op Hier');status('Adres zoeken…');S.from=await nominatim(v)}
+  if(!S.to){const v=$('#to').value.trim();if(!v)throw new Error('Vul een bestemming in');status('Adres zoeken…');S.to=await nominatim(v)}
+  status('Route berekenen…');const {from,to}=S;
+  const j=await osrm(`/route/v1/driving/${from.lon.toFixed(5)},${from.lat.toFixed(5)};${to.lon.toFixed(5)},${to.lat.toFixed(5)}?overview=full&geometries=geojson&annotations=distance,duration`);
+  const rt=j.routes&&j.routes[0];if(!rt)throw new Error('Geen route gevonden');
+  S.route=buildRoute(rt,from,to);S.offsetKm=0;S.res=null;S.cache.clear();S.goalPlace='';
+  saveRoute();addRecent(from,to);
+  if(S.ahead>totKm())S.ahead=Math.max(0,Math.floor(totKm()/5)*5);
+  status('');
+ }catch(e){status(e.message,true);S.busy=false;busy(false);return}
+ S.busy=false;busy(false);renderTrip();search();
+}
+async function hereNow(){
+ if(!S.route)return;
+ try{
+  status('Locatie bepalen…');const p=await getPos(),pr=project([p.lat,p.lon],0,S.route.c.length-1);
+  if(pr.d>3000){status(`Je bent ${fmtKm(pr.d/1000)} km van de route af.`,true,{label:'Route opnieuw vanaf hier',fn:()=>{S.from={gps:true,label:'Huidige locatie',short:'Huidige locatie',...p};$('#from').value='Huidige locatie';plan()}});return}
+  S.offsetKm=Math.min(pr.km,totKm());status(`Positie bijgewerkt: km ${fmtKm(S.offsetKm)} van ${fmtKm(totKm())}.`);
+  if(S.ahead>totKm()-S.offsetKm)S.ahead=Math.max(0,Math.floor((totKm()-S.offsetKm)/5)*5);
+  renderTrip();search();
+ }catch(e){status(e.message,true)}
+}
+
+/* ---------- zoeken ---------- */
+async function search(){
+ if(!S.route)return;if(S.busy){S.again=true;return}
+ S.busy=true;busy(true);$('#lint').classList.add('stale');
+ const tot=totKm(),target=targetKm(),a=Math.max(S.offsetKm,target-S.win),b=Math.min(tot,target+S.win);
+ try{
+  if(b-a<1)throw new Error('Je bent al vlak bij je bestemming.');
+  const step=Math.max(.75,(b-a)/120),pts=[];for(let k=a;k<b;k+=step)pts.push(atKm(k));pts.push(atKm(b));
+  const full=S.f.unknown||S.f.minKW===0,R=S.f.maxDist*1000,key=[a.toFixed(1),b.toFixed(1),R,full,!!S.ocmKey].join('|');
+  let base=S.cache.get(key);
+  if(!base){
+   status('Laadpalen zoeken langs de route…');
+   const coords=pts.map(p=>p.lat.toFixed(5)+','+p.lon.toFixed(5)).join(',');
+   const q=`[out:json][timeout:60];nwr["amenity"="charging_station"](around:${R},${coords})->.all;`+(full?'.all out center tags;':`(nwr.all[~"^socket:(type2_combo|ccs|type1_combo)"~"."];nwr.all[~"^(brand|operator|name|network)$"~"${SERVER_RX}",i];nwr.all[~"(output|^maxpower)$"~"."];);out center tags;`);
+   const [ov,oc]=await Promise.all([overpass(q),S.ocmKey?ocm(pts).catch(e=>{console.warn('OCM',e);return null}):null]);
+   let list=cluster((ov.elements||[]).map(parseOSM).filter(Boolean));
+   if(oc)list=mergeOCM(list,oc);
+   const i0=atKm(a-3).i,i1=atKm(b+3).i+2;
+   list.forEach(c=>{const p=project([c.lat,c.lon],i0,i1);c.dRoute=p.d;c.km=p.km});
+   base={list:list.filter(c=>c.km>=a-.5&&c.km<=b+.5)};S.cache.set(key,base);
+  }
+  const cand=base.list.filter(passes).sort((x,y)=>Math.abs(x.km-target)-Math.abs(y.km-target)).slice(0,40).sort((x,y)=>x.km-y.km);
+  S.res={a,b,target,list:cand,total:base.list.length};renderResults();
+  if(cand.length){
+   status('Omrijtijd en omgeving checken…');
+   const [r1,r2]=await Promise.allSettled([enrichAmenities(cand),detours(cand)]);
+   S.res.list=S.res.list.filter(passes);
+   const miss=[r1.status==='rejected'?'omgeving':'',r2.status==='rejected'?'omrijtijd':''].filter(Boolean);
+   status(`${S.res.list.length} laadlocatie${S.res.list.length===1?'':'s'} tussen ${fmtKm(a-S.offsetKm)} en ${fmtKm(b-S.offsetKm)} km.`+(miss.length?' '+miss.join(' en ')+' niet beschikbaar.':''));
+  }else status('');
+  renderResults();
+ }catch(e){status(e.message,true,{label:'Opnieuw',fn:search})}
+ finally{S.busy=false;busy(false);$('#lint').classList.remove('stale');if(S.again){S.again=false;search()}}
+}
+let stm=0;const soon=()=>{clearTimeout(stm);stm=setTimeout(search,1400)};
+
+/* ---------- weergave ---------- */
+function status(msg,err=false,act=null){const el=$('#status');el.className=err?'err':'';el.textContent=msg;if(act){const b=document.createElement('button');b.type='button';b.textContent=act.label;b.onclick=act.fn;el.append(b)}}
+function busy(on){$('#plan').disabled=on;$('#go').disabled=on;$('#go').textContent=on?'Bezig…':'Zoek laadpalen'}
+function renderRecent(){const r=LS.get('recent',[]);$('#recent').innerHTML=r.map((x,i)=>`<button type="button" class="chip" data-i="${i}">${esc(x.from.short)} → ${esc(x.to.short)}</button>`).join('')}
+function renderTrip(){
+ const r=S.route;$('#intro').hidden=!!r;$('#tripbox').hidden=!r;if(!r)return;
+ $('#tripname').textContent=`${r.from.short} → ${r.to.short}`;
+ $('#tripmeta').innerHTML=`${fmtKm(totKm())} km · ${fmtDur(r.dur)}`+(S.offsetKm>0?` · jij: km ${fmtKm(S.offsetKm)} <button type="button" id="reset">terug naar start</button>`:'');
+ syncAhead();syncFilters();
+}
+function syncAhead(){
+ if(!S.route)return;const left=Math.max(0,Math.floor(totKm()-S.offsetKm));S.ahead=Math.max(0,Math.min(S.ahead,left));
+ const sl=$('#ahead');sl.max=left;sl.value=S.ahead;$('#aout').textContent=S.ahead+' km';
+ $('#quick').innerHTML=[50,100,150,200,300].filter(v=>v<=left).map(v=>`<button type="button" class="chip" data-v="${v}" aria-pressed="${v===S.ahead}">${v} km</button>`).join('');
+ $('#winseg').innerHTML=[15,25,40].map(v=>`<button type="button" data-v="${v}" aria-pressed="${v===S.win}">± ${v} km</button>`).join('');
+ LS.set('ahead',S.ahead);LS.set('win',S.win);updWhere();drawBar();
+}
+let wtm=0;
+function updWhere(){
+ const tg=targetKm(),p=atKm(tg);
+ const show=()=>{$('#where').innerHTML=`Laaddoel <b>km ${fmtKm(tg)}</b> van ${fmtKm(totKm())} · aankomst <b>~${clock(etaAt(tg))}</b>${S.goalPlace?' · bij <b>'+esc(S.goalPlace)+'</b>':''}`};
+ show();clearTimeout(wtm);wtm=setTimeout(async()=>{try{S.goalPlace=await reverse(p.lat,p.lon);show();if(S.res&&Math.abs(S.res.target-tg)<.01)renderResults()}catch(e){}},900);
+}
+function syncFilters(){
+ const f=S.f;
+ $('#kwseg').innerHTML=[[0,'Alle'],[22,'22'],[50,'50'],[100,'100'],[150,'150']].map(([v,l])=>`<button type="button" data-v="${v}" aria-pressed="${v===f.minKW}">${l}${v?' kW':''}</button>`).join('');
+ $('#dseg').innerHTML=[1,2,3].map(v=>`<button type="button" data-v="${v}" aria-pressed="${v===f.maxDist}">${v} km</button>`).join('');
+ $('#fccs').checked=f.ccs;$('#funk').checked=f.unknown;$('#fgar').checked=f.garage;$('#fh').value=f.height.toFixed(2);
+ $('#fsum').textContent=[f.minKW?'≥ '+f.minKW+' kW':'alle vermogens',f.ccs?'CCS':'',f.garage?'geen garages':''].filter(Boolean).join(' · ');
+ LS.set('filters',f);
+}
+function drawBar(){
+ const s=$('#bar'),W=s.clientWidth,H=s.clientHeight;if(!S.route||!W){s.innerHTML='';return}
+ const tot=totKm(),L=10,Rr=W-10,x=k=>L+(Rr-L)*Math.max(0,Math.min(tot,k))/tot,y=22;
+ const tg=targetKm(),wa=Math.max(S.offsetKm,tg-S.win),wb=Math.min(tot,tg+S.win);
+ const step=[10,25,50,100,200,500].find(v=>tot/v<=(W<520?5:9))||1000;
+ let g=`<rect class="rl" x="${L}" y="${y-4}" width="${Rr-L}" height="8" rx="4"/>`;
+ if(S.offsetKm>0)g+=`<rect class="rd" x="${L}" y="${y-4}" width="${x(S.offsetKm)-L}" height="8" rx="4"/>`;
+ g+=`<rect class="wn" x="${x(wa)}" y="${y-12}" width="${Math.max(4,x(wb)-x(wa))}" height="24" rx="6"/>`;
+ for(let k=step;k<tot-step*.4;k+=step)g+=`<line class="tk" x1="${x(k)}" x2="${x(k)}" y1="${y+6}" y2="${y+11}"/><text class="tx" x="${x(k)}" y="${y+26}" text-anchor="middle">${k}</text>`;
+ if(S.res)for(const c of S.res.list)g+=`<circle class="${c.kw>=100?'cd3':c.kw>=50||c.inferred?'cd2':'cd1'}" cx="${x(c.km)}" cy="${y}" r="4.5"/>`;
+ g+=`<line class="tg" x1="${x(tg)}" x2="${x(tg)}" y1="${y-15}" y2="${y+15}"/>`;
+ g+=`<path class="me" d="M${x(S.offsetKm)-7} ${y-19}h14l-7 9z"/>`;
+ g+=`<text class="tx" x="${L}" y="${H-2}">${esc(S.route.from.short)}</text><text class="tx" x="${Rr}" y="${H-2}" text-anchor="end">${esc(S.route.to.short)}</text>`;
+ s.innerHTML=g;
+}
+function card(c){
+ const off=S.offsetKm,tg=S.res.target,d=c.km-tg,eta=etaAt(c.km),cls=c.kw>=100?'k3':c.kw>=50||c.inferred?'k2':'k1';
+ const kwB=c.kw?`<span class="b ${cls}">${Math.round(c.kw)} kW</span>`:c.inferred?`<span class="b inf">snel? (merk)</span>`:`<span class="b k0">kW ?</span>`;
+ const ccsB=c.ccs?`<span class="b">CCS${c.ccsN>1?' ×'+c.ccsN:''}</span>`:c.ccs===false?`<span class="b warn">geen CCS</span>`:'';
+ const det=c.detour===undefined?`<span class="b k0">omrijden…</span>`:`<span class="b${c.detour>480?' warn':''}">${detTxt(c)}</span>`;
+ const w=[];if(c.farSide)w.push('andere rijrichting?');if(c.garage)w.push(c.garageH?'garage, max '+c.garageH.toFixed(2).replace('.',',')+' m':'parkeergarage?');if(chargerClosed(c))w.push('dicht bij aankomst');if(c.cust)w.push('alleen klanten');if(c.tesla)w.push('Tesla: open voor alle merken?');
+ const am=amStatus(c),nm=am?am.filter(a=>a.names.length&&/koffie|eten|bakker|super/.test(a.k)).map(a=>a.l+': '+a.names.join(', ')).slice(0,3):[];
+ const amH=am==null?`<p class="ams muted">omgeving laden…</p>`:am.length?`<p class="ams">${am.map(a=>`<span class="am ${a.st}">${a.l}${a.st==='open'?' · open':a.st==='closed'?' · dicht':a.st==='unk'?' · ?':''}</span>`).join('')}</p>${nm.length?`<p class="nm">${esc(nm.join(' · '))}</p>`:''}`:`<p class="ams muted">Weinig bekend binnen 300 m</p>`;
+ const badge=c===S.res.bestPre?'Beste vóór je doel':c===S.res.bestPost?'Beste na je doel':'';
+ const info=c.mem.length?`https://www.openstreetmap.org/${c.mem[0].type}/${c.mem[0].id}`:c.ocmUrl;
+ const ll=c.lat.toFixed(6)+','+c.lon.toFixed(6);
+ return`<li class="st ${cls}${badge?' pick':''}"><div class="km"><b>${fmtKm(c.km-off)}</b><small>km</small></div><i class="dot"></i><div class="card">${badge?`<em class="best">${badge}</em>`:''}
+<h3>${esc(c.name)}</h3>${c.op||c.area?`<p class="meta">${esc([c.op,c.area].filter(Boolean).join(' · '))}</p>`:''}
+<p class="bs">${kwB}${ccsB}${det}<span class="b">~${clock(eta)}</span></p>
+${w.length?`<p class="ws">${w.map(x=>`<span class="b warn">${esc(x)}</span>`).join('')}</p>`:''}${amH}
+<p class="acts"><a class="btn" href="https://www.google.com/maps/dir/?api=1&amp;destination=${ll}&amp;travelmode=driving" target="_blank" rel="noopener">Navigeer</a><a class="btn ghost" href="https://waze.com/ul?ll=${ll}&amp;navigate=yes" target="_blank" rel="noopener">Waze</a>${info?`<a class="btn ghost" href="${esc(info)}" target="_blank" rel="noopener">Info</a>`:''}</p>
+<p class="rel">${Math.abs(d)<.5?'Precies bij je laaddoel':fmtKm(Math.abs(d))+' km '+(d<0?'vóór':'na')+' je laaddoel'}${c.kwSrc?' · vermogen via Open Charge Map':''}</p></div></li>`;
+}
+function tipText(){const r=S.res,o=S.offsetKm,t=(lab,c)=>c?`${lab}: ${c.name}, over ${Math.round(c.km-o)} kilometer, ${c.kw?Math.round(c.kw)+' kilowatt':'vermogen onbekend'}, ${detTxt(c)}.`:'';return[t('Beste laadstop vóór je doel',r.bestPre),t('Na je doel',r.bestPost)].filter(Boolean).join(' ')}
+function renderResults(){
+ const box=$('#lint'),tip=$('#tip'),cap=$('#cap');
+ if(!S.res){box.innerHTML='';tip.hidden=true;cap.hidden=true;drawBar();return}
+ computeScores();
+ const {list,target,bestPre,bestPost}=S.res,off=S.offsetKm,rows=[];let prev=null,goalDone=false;
+ const gap=k=>prev!=null&&k-prev>=.5?`<li class="gap"><span>${fmtKm(k-prev)} km</span></li>`:'';
+ const goal=()=>`<li class="st goal"><div class="km"><b>${fmtKm(target-off)}</b><small>km</small></div><i class="dot"></i><div class="card goalc"><b>Je laaddoel</b><span>~${clock(etaAt(target))}${S.goalPlace?' · bij '+esc(S.goalPlace):''}</span></div></li>`;
+ for(const c of list){if(!goalDone&&c.km>target){rows.push(gap(target)+goal());prev=target;goalDone=true}rows.push(gap(c.km)+card(c));prev=c.km}
+ if(!goalDone)rows.push(gap(target)+goal());
+ if(!list.length)rows.push(`<li class="st empty"><span></span><span></span><div class="card"><b>Geen passende laders in dit stuk.</b> <span class="muted">Vergroot het zoekvenster, kies een ruimere afstand tot de route of verlaag het minimale vermogen.${S.res.total?` Er zijn ${S.res.total} laadpunten gevonden, maar het EQV-filter houdt ze tegen.`:''}</span></div></li>`);
+ box.innerHTML=rows.join('');
+ cap.hidden=false;cap.textContent=`Afstanden gerekend vanaf ${off>0?'jouw positie':'vertrek'} · langs de route gesorteerd`;
+ const tr=(lab,c)=>c?`<div class="tr"><span class="tl">${lab}</span><b>${esc(c.name)}</b><span>over ${fmtKm(c.km-off)} km · ${kwTxt(c)}${c.detour!==undefined?' · '+detTxt(c):''}</span></div>`:'';
+ tip.hidden=!(bestPre||bestPost);
+ tip.innerHTML=tr('Vóór',bestPre)+tr('Na',bestPost)+('speechSynthesis' in window?`<button type="button" class="sp" id="speak">Lees voor</button>`:'');
+ drawBar();
+}
+
+/* ---------- invoer ---------- */
+function bindField(id,key){
+ const inp=$('#'+id),ul=$('#'+id+'-s');let tm=0,seq=0,list=[];
+ inp.addEventListener('input',()=>{S[key]=null;clearTimeout(tm);const q=inp.value.trim();if(q.length<3){ul.hidden=true;return}
+  tm=setTimeout(async()=>{const my=++seq;try{list=await photon(q);if(my!==seq)return;ul.innerHTML=list.map((s,i)=>`<li><button type="button" data-i="${i}">${esc(s.label)}</button></li>`).join('');ul.hidden=!list.length}catch(e){ul.hidden=true}},350)});
+ ul.addEventListener('pointerdown',e=>e.preventDefault());
+ ul.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S[key]=list[+b.dataset.i];inp.value=S[key].label;ul.hidden=true});
+ inp.addEventListener('blur',()=>setTimeout(()=>ul.hidden=true,150));
+}
+bindField('from','from');bindField('to','to');
+$('#tripf').addEventListener('submit',e=>{e.preventDefault();plan()});
+$('#here').addEventListener('click',()=>useHere().catch(e=>status(e.message,true)));
+$('#swap').addEventListener('click',()=>{[S.from,S.to]=[S.to,S.from];const a=$('#from').value;$('#from').value=$('#to').value;$('#to').value=a});
+$('#recent').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const r=LS.get('recent',[])[+b.dataset.i];if(!r)return;
+ S.to=r.to;$('#to').value=r.to.label;try{if(r.from.gps)await useHere();else{S.from=r.from;$('#from').value=r.from.label}plan()}catch(err){status(err.message,true)}});
+const setAhead=v=>{S.ahead=Math.round(v);syncAhead();if(S.res)$('#lint').classList.add('stale');soon()};
+$('#minus').addEventListener('click',()=>setAhead(Math.max(0,S.ahead-10)));
+$('#plus').addEventListener('click',()=>setAhead(S.ahead+10));
+$('#ahead').addEventListener('input',e=>setAhead(+e.target.value));
+$('#quick').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setAhead(+b.dataset.v)});
+$('#winseg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.win=+b.dataset.v;syncAhead();soon()});
+$('#go').addEventListener('click',()=>{clearTimeout(stm);search()});
+$('#gps').addEventListener('click',hereNow);
+$('#tripmeta').addEventListener('click',e=>{if(e.target.id==='reset'){S.offsetKm=0;renderTrip();soon()}});
+const refilter=()=>{syncFilters();clearTimeout(stm);search()};
+$('#kwseg').addEventListener('click',e=>{const b=e.target.closest('button');if(b){S.f.minKW=+b.dataset.v;refilter()}});
+$('#dseg').addEventListener('click',e=>{const b=e.target.closest('button');if(b){S.f.maxDist=+b.dataset.v;refilter()}});
+$('#fccs').addEventListener('change',e=>{S.f.ccs=e.target.checked;refilter()});
+$('#funk').addEventListener('change',e=>{S.f.unknown=e.target.checked;refilter()});
+$('#fgar').addEventListener('change',e=>{S.f.garage=e.target.checked;refilter()});
+$('#fh').addEventListener('change',e=>{const v=parseFloat(String(e.target.value).replace(',','.'));if(v>1&&v<4){S.f.height=v;refilter()}});
+$('#ocm').value=S.ocmKey;
+$('#ocmsave').addEventListener('click',()=>{S.ocmKey=$('#ocm').value.trim();LS.set('ocmKey',S.ocmKey);S.cache.clear();status(S.ocmKey?'Key bewaard; Open Charge Map wordt meegenomen.':'Key verwijderd.');if(S.route)search()});
+$('#tip').addEventListener('click',e=>{if(e.target.id!=='speak')return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(tipText());u.lang='nl-NL';speechSynthesis.speak(u)}catch(err){}});
+let wl=null;
+async function wake(on){try{if(on){wl=await navigator.wakeLock.request('screen')}else{await wl?.release();wl=null}}catch(e){status('Scherm aan houden lukt niet in deze browser.',true);$('#wake').checked=false}}
+$('#wake').addEventListener('change',e=>wake(e.target.checked));
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&$('#wake').checked)wake(true)});
+const ro=new ResizeObserver(()=>drawBar());ro.observe($('#bar'));
+
+/* ---------- start ---------- */
+renderRecent();
+const saved=LS.get('route',null);
+if(saved&&saved.c&&saved.c.length>1&&Date.now()-saved.at<3*864e5){S.route=saved;S.from=saved.from;S.to=saved.to;$('#from').value=saved.from.label;$('#to').value=saved.to.label;renderTrip();status('Laatste reis hersteld. Tik op Ik ben nu hier of Zoek laadpalen.')}
+else renderTrip();
+window.__laadlint={ohOpenAt,encPoly,parsePower};
+})();
+</script>
+</body>
+</html>
