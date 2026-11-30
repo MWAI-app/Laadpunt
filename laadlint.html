@@ -41,7 +41,8 @@ input:focus-visible,button:focus-visible,a:focus-visible,summary:focus-visible{o
 .sm{flex:none;height:48px;padding:0 14px;border-radius:10px;border:2px solid rgba(255,255,255,.6);background:transparent;color:#fff;font-weight:700;cursor:pointer}
 #plan{grid-column:1/span 2}
 .primary{height:52px;border:0;border-radius:12px;background:var(--yel);color:#0d1726;font-weight:800;font-size:17px;cursor:pointer;padding:0 18px}
-.primary:disabled{opacity:.55;cursor:wait}
+.primary:disabled{opacity:.9;cursor:wait}
+button:disabled{cursor:wait}
 .ghostb{font-size:16px;height:52px;border-radius:12px;border:2px solid var(--sign);background:transparent;color:var(--sign);font-weight:800;cursor:pointer;padding:0 14px}
 :root[data-theme=dark] .ghostb{color:#cfe0ff}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .ghostb{color:#cfe0ff}}
@@ -165,7 +166,16 @@ button.btn{border:0;cursor:pointer;font-family:inherit}
 footer{margin:22px 0 30px;font-size:13px;color:var(--mut)}
 footer p+p{margin-top:6px}
 @media(max-width:380px){.st,.gap{grid-template-columns:42px 24px minmax(0,1fr);gap:0 8px}.lint::before{left:59px}.km b{font-size:19px}}
-@media(prefers-reduced-motion:reduce){.lint{transition:none}}
+/* bezig-signaal: draaiend rondje + pulserend zoekgebied */
+.spin{display:inline-block;flex:none;width:18px;height:18px;margin-right:8px;vertical-align:-3px;border-radius:50%;border:3px solid currentColor;border-right-color:transparent;animation:spin .8s linear infinite}
+.sm .spin{margin:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{50%{opacity:.12}}
+body.working #status:not(.err):not(:empty){display:flex;align-items:center;flex-wrap:wrap;color:var(--ink);font-weight:600}
+body.working #status:not(.err):not(:empty)::before{content:"";width:18px;height:18px;margin-right:10px;border-radius:50%;border:3px solid var(--sign);border-right-color:transparent;animation:spin .8s linear infinite}
+body.working #status:not(.err):not(:empty)::after{content:attr(data-el);margin-left:6px;color:var(--mut);font-weight:400}
+body.working .wn,body.working .winpath{animation:pulse 1.1s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.lint{transition:none}.spin,body.working #status:not(.err):not(:empty)::before{animation:pulse 1.4s ease-in-out infinite;border-right-color:currentColor}}
 </style>
 </head>
 <body>
@@ -506,7 +516,7 @@ function viaRoads(rt){
 }
 function saveRoute(){const r=S.route;LS.set('route',{...r,c:r.c.map(p=>[+p[0].toFixed(5),+p[1].toFixed(5)]),cumD:r.cumD.map(v=>Math.round(v)),cumT:r.cumT.map(v=>Math.round(v))})}
 function addRecent(f,t){const key=f.short+'→'+t.short;const r=LS.get('recent',[]).filter(x=>x.key!==key);r.unshift({key,from:f,to:t});LS.set('recent',r.slice(0,5));renderRecent()}
-async function useHere(){status('Locatie bepalen…');const p=await getPos();S.from={gps:true,label:'Huidige locatie',short:'Huidige locatie',...p};$('#from').value='Huidige locatie';status('')}
+async function useHere(){status('Locatie bepalen…');const p=await locate($('#here'));S.from={gps:true,label:'Huidige locatie',short:'Huidige locatie',...p};$('#from').value='Huidige locatie';status('')}
 async function plan(){
  if(S.busy)return;S.busy=true;busy(true);
  try{
@@ -525,7 +535,7 @@ async function plan(){
 async function hereNow(){
  if(!S.route)return;
  try{
-  status('Locatie bepalen…');const p=await getPos(),pr=project([p.lat,p.lon],0,S.route.c.length-1);
+  status('Locatie bepalen…');const p=await locate($('#gps'),'Locatie…'),pr=project([p.lat,p.lon],0,S.route.c.length-1);
   if(pr.d>3000){status(`Je bent ${fmtKm(pr.d/1000)} km van de route af.`,true,{label:'Route opnieuw vanaf hier',fn:()=>{S.from={gps:true,label:'Huidige locatie',short:'Huidige locatie',...p};$('#from').value='Huidige locatie';plan()}});return}
   S.offsetKm=Math.min(pr.km,totKm());status(`Positie bijgewerkt: km ${fmtKm(S.offsetKm)} van ${fmtKm(totKm())}.`);
   if(S.ahead>totKm()-S.offsetKm)S.ahead=Math.max(0,Math.floor((totKm()-S.offsetKm)/5)*5);
@@ -571,7 +581,20 @@ let stm=0;const soon=()=>{clearTimeout(stm);stm=setTimeout(search,1400)};
 
 /* ---------- weergave ---------- */
 function status(msg,err=false,act=null){const el=$('#status');el.className=err?'err':'';el.textContent=msg;if(act){const b=document.createElement('button');b.type='button';b.textContent=act.label;b.onclick=act.fn;el.append(b)}}
-function busy(on){$('#plan').disabled=on;$('#go').disabled=on;$('#go').textContent=on?'Bezig…':'Zoek laadpalen'}
+const SPIN='<span class="spin" aria-hidden="true"></span>';
+function busy(on){for(const [id,t] of [['#plan','Plan reis'],['#go','Zoek laadpalen']]){const b=$(id);b.disabled=on;b.innerHTML=on?SPIN+'Bezig…':t}refreshWorking()}
+let wT0=0,wIv=0;
+function refreshWorking(){
+ const on=!!(S.busy||S.locating),was=document.body.classList.contains('working'),st=$('#status');
+ document.body.classList.toggle('working',on);
+ if(on&&!was){wT0=Date.now();clearInterval(wIv);wIv=setInterval(()=>{const s=Math.round((Date.now()-wT0)/1000);st.dataset.el=s>=3?'· '+s+' s':''},1000)}
+ if(!on){clearInterval(wIv);st.dataset.el=''}
+}
+async function locate(btn,label){
+ const old=btn&&btn.innerHTML;if(btn){btn.disabled=true;btn.innerHTML=SPIN+(label||'')}
+ S.locating=true;refreshWorking();
+ try{return await getPos()}finally{S.locating=false;refreshWorking();if(btn){btn.disabled=false;btn.innerHTML=old}}
+}
 function renderRecent(){const r=LS.get('recent',[]);$('#recent').innerHTML=r.map((x,i)=>`<button type="button" class="chip" data-i="${i}">${esc(x.from.short)} → ${esc(x.to.short)}</button>`).join('')}
 function renderTrip(fit){
  const r=S.route;$('#intro').hidden=!!r;$('#tripbox').hidden=!r;if(!r)return;
@@ -680,7 +703,7 @@ function ensureMap(){
  $('#map').innerHTML='';
  MP.map=L.map('map',{scrollWheelZoom:false,zoomSnap:.5,zoomControl:false}).setView(S.route?S.route.c[0]:[50.8,4.6],8);L.control.zoom({position:'bottomright'}).addTo(MP.map);MP.map.attributionControl.setPrefix(false);setTiles();
  MP.alts=L.layerGroup().addTo(MP.map);
- MP.win=L.polyline([],{color:'#ffcf1f',weight:13,opacity:.75,interactive:false}).addTo(MP.map);
+ MP.win=L.polyline([],{color:'#ffcf1f',weight:13,opacity:.75,interactive:false,className:'winpath'}).addTo(MP.map);
  MP.route=L.polyline([],{color:signCol(),weight:5,interactive:false}).addTo(MP.map);
  MP.ends=L.layerGroup().addTo(MP.map);MP.ch=L.layerGroup().addTo(MP.map);
  MP.goal=L.marker([0,0],{icon:L.divIcon({className:'mk-goal',html:'<i></i>',iconSize:[24,24]}),interactive:false,keyboard:false});
