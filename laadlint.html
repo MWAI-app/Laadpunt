@@ -54,6 +54,20 @@ button:disabled{cursor:wait}
 .chip{min-height:36px;padding:0 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);cursor:pointer;font-weight:600;font-size:14px}
 .top .chip{border-color:rgba(255,255,255,.45);background:rgba(255,255,255,.08);color:#fff}
 .chip[aria-pressed=true]{background:var(--sign);border-color:var(--sign);color:#fff}
+.nood{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;margin:0 0 14px;padding:0 16px;border:0;border-radius:12px;background:#fff;color:#0d1726;font-weight:800;font-size:17px;text-align:left;cursor:pointer;box-shadow:0 2px 0 rgba(0,0,0,.18)}
+.nood svg{flex:none}
+.noodbox{margin-top:16px;padding:14px;background:var(--card);border:3px solid var(--yel);border-radius:16px}
+.nhead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.nhead h2{font-size:22px;font-weight:800;line-height:1.1}
+.ncl{width:44px;height:44px;border-radius:50%;border:1.5px solid var(--line);background:var(--chip);font-size:24px;line-height:1;cursor:pointer;flex:none}
+.nstat{margin-top:10px;font-size:15px;color:var(--mut);display:flex;align-items:center;flex-wrap:wrap}
+.nstat .spin{color:var(--sign)}
+.nlist{list-style:none;margin:8px 0 0;padding:0}
+.ni{display:grid;grid-template-columns:80px minmax(0,1fr);gap:0 10px;padding:12px 0;border-top:1px solid var(--line)}
+.ni.first .nt b{background:var(--yel);color:#0d1726;border-radius:8px;padding:2px 6px}
+.nt{text-align:center}
+.nt b{display:inline-block;font-size:20px;font-weight:800;line-height:1.2;white-space:nowrap}
+.nt small{display:block;font-size:13px;color:var(--mut);margin-top:2px}
 .intro{margin:18px 0;padding:16px 18px;background:var(--card);border:1px solid var(--line);border-radius:14px}
 .intro ol{margin:8px 0 0;padding-left:20px}
 .intro li{margin:4px 0}
@@ -187,6 +201,7 @@ body.working .wn,body.working .winpath{animation:pulse 1.1s ease-in-out infinite
    <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect x="16" y="2" width="8" height="36" rx="4" fill="#fff"/><circle cx="20" cy="10" r="5" fill="#1553a8" stroke="#fff" stroke-width="2"/><circle cx="20" cy="21" r="6.5" fill="#ffcf1f" stroke="#0d1726" stroke-width="2"/><circle cx="20" cy="31" r="5" fill="#1553a8" stroke="#fff" stroke-width="2"/></svg>
    <div><h1>Laadlint</h1><p>Laadpalen rond het punt waar jij wilt laden</p></div>
   </div>
+  <button type="button" id="nood" class="nood"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="#ffcf1f" stroke="#0d1726" stroke-width="1.6" stroke-linejoin="round"/></svg><span>Dichtstbijzijnde snellader</span></button>
   <form id="tripf" autocomplete="off">
    <div class="fld"><label for="from">Van</label>
     <div class="inrow"><input id="from" type="search" placeholder="Plaats of adres" enterkeyhint="next"><button type="button" id="here" class="sm">Hier</button></div>
@@ -202,6 +217,13 @@ body.working .wn,body.working .winpath{animation:pulse 1.1s ease-in-out infinite
 </header>
 
 <main class="wrap">
+ <section id="noodbox" class="noodbox" hidden aria-live="polite">
+  <div class="nhead"><h2>Dichtstbij, vanaf hier</h2><button type="button" id="nclose" class="ncl" aria-label="Sluiten">×</button></div>
+  <div class="frow" style="margin-top:4px"><span class="lab">Minimaal</span><div class="seg" id="nkw"></div></div>
+  <p id="nstat" class="nstat"></p>
+  <ol id="nlist" class="nlist"></ol>
+  <div class="mbtns"><button type="button" id="nagain" class="chip">Opnieuw zoeken</button><button type="button" id="nspeak" class="chip">Lees voor</button></div>
+ </section>
  <div id="intro" class="intro">
   <b>Zo werkt het</b>
   <ol><li>Vul je reis in en tik op Plan reis.</li><li>Kies over hoeveel kilometer je ongeveer wilt laden.</li><li>Laadlint zoekt snelladers vóór en na dat punt, met omrijtijd en wat er open is als je aankomt.</li></ol>
@@ -831,6 +853,59 @@ async function retryAm(){
  finally{S.busy=false;S.amBusy=false;busy(false);if(S.res){S.res.list=S.res.list.filter(passes);renderResults()}}
 }
 document.addEventListener('DOMContentLoaded',()=>{if(S.route)mapRoute(true)});
+
+/* ---------- nu laden: dichtstbijzijnde snellader ---------- */
+const N={raw:null,list:null,pos:null,R:0,busy:false,min:LS.get('nmin',50)};
+const NOOD_HTML=$('#nood').innerHTML;
+function nstat(msg,spin){$('#nstat').innerHTML=(spin?SPIN:'')+esc(msg)}
+function renderNkw(){$('#nkw').innerHTML=[50,100].map(v=>`<button type="button" data-v="${v}" aria-pressed="${v===N.min}">≥ ${v} kW</button>`).join('')}
+const nPass=c=>{if(S.f.garage&&c.garageTag&&!(c.garageH&&c.garageH>=S.f.height))return false;if(c.ccs===false)return false;if(c.kw)return c.kw>=N.min;if(c.inferred)return true;return N.min<=50&&c.ccs===true};
+const nClosed=c=>!!c.oh&&ohOpenAt(c.oh,new Date())===false;
+async function noodFetch(p,R){
+ const q=`[out:json][timeout:25];nwr["amenity"="charging_station"](around:${R},${p.lat.toFixed(5)},${p.lon.toFixed(5)})->.all;(nwr.all[~"^socket:(type2_combo|ccs|type1_combo)"~"."];nwr.all[~"^(brand|operator|name|network)$"~"${SERVER_RX}",i];nwr.all[~"(output|^maxpower)$"~"^([5-9][0-9]|[1-9][0-9][0-9])"];);out center tags;`;
+ const j=await overpass(q,{ms:40000});N.R=R;
+ const list=cluster((j.elements||[]).map(parseOSM).filter(Boolean));list.forEach(c=>c.dAir=dist([p.lat,p.lon],[c.lat,c.lon]));return list;
+}
+async function noodRank(){
+ const p=N.pos;let cand=N.raw.filter(nPass).sort((a,b)=>a.dAir-b.dAir).slice(0,24);
+ if(cand.length<3&&N.R<40000){nstat('Weinig gevonden, verder zoeken…',true);N.raw=await noodFetch(p,40000);cand=N.raw.filter(nPass).sort((a,b)=>a.dAir-b.dAir).slice(0,24)}
+ N.list=cand;renderNood();
+ if(!cand.length){nstat(`Geen snellader van ≥ ${N.min} kW gevonden binnen ${Math.round(N.R/1000)} km.`);return}
+ const todo=cand.filter(c=>c.drive===undefined);
+ if(todo.length){
+  nstat('Rijtijden berekenen…',true);
+  try{const co=[[p.lon,p.lat],...todo.map(c=>[c.lon,c.lat])];
+   const j=await osrm(`/table/v1/driving/${co.map(x=>x[0].toFixed(5)+','+x[1].toFixed(5)).join(';')}?sources=0&annotations=duration,distance`);
+   todo.forEach((c,i)=>{c.drive=j.durations?.[0]?.[i+1]??null;c.driveM=j.distances?.[0]?.[i+1]??null})}
+  catch(e){todo.forEach(c=>{c.drive=null;c.driveM=null})}
+ }
+ const key=c=>(nClosed(c)?1e6:0)+(c.drive??c.dAir/9);cand.sort((a,b)=>key(a)-key(b));
+ N.list=cand;renderNood();nstat(`${cand.length} snellader${cand.length===1?'':'s'} · gesorteerd op rijtijd vanaf jouw plek.`);
+}
+function renderNood(){
+ $('#nlist').innerHTML=(N.list||[]).slice(0,8).map((c,i)=>{
+  const ll=c.lat.toFixed(6)+','+c.lon.toFixed(6),t=c.drive===undefined?'…':c.drive==null?'?':Math.max(1,Math.round(c.drive/60))+' min',d=(c.driveM??c.dAir)/1000;
+  const kwB=c.kw?`<span class="b ${c.kw>=100?'k3':'k2'}">${Math.round(c.kw)} kW</span>`:c.inferred?`<span class="b inf">snel? (merk)</span>`:`<span class="b k0">kW ?</span>`;
+  const w=[nClosed(c)?'nu dicht':'',c.cust?'alleen klanten':'',c.tesla?'Tesla: open voor alle merken?':'',c.garageTag?'parkeergarage?':''].filter(Boolean);
+  return`<li class="ni${i===0?' first':''}"><div class="nt"><b>${t}</b><small>${fmtKm(d)} km</small></div><div><h3>${esc(c.name)}</h3>${c.op?`<p class="meta">${esc(c.op)}</p>`:''}
+<p class="bs">${kwB}${c.ccs?`<span class="b">CCS${c.ccsN>1?' ×'+c.ccsN:''}</span>`:''}</p>${w.length?`<p class="ws">${w.map(x=>`<span class="b warn">${esc(x)}</span>`).join('')}</p>`:''}
+<p class="acts"><a class="btn" href="https://www.google.com/maps/dir/?api=1&amp;destination=${ll}&amp;travelmode=driving" target="_blank" rel="noopener">Navigeer</a><a class="btn ghost" href="https://waze.com/ul?ll=${ll}&amp;navigate=yes" target="_blank" rel="noopener">Waze</a></p></div></li>`}).join('');
+}
+async function noodSearch(){
+ if(N.busy)return;N.busy=true;const box=$('#noodbox'),btn=$('#nood');box.hidden=false;renderNkw();$('#nlist').innerHTML='';
+ btn.disabled=true;btn.innerHTML=SPIN+'<span>Zoeken…</span>';box.scrollIntoView({behavior:'smooth',block:'start'});
+ try{
+  nstat('Locatie bepalen…',true);N.pos=await locate(null);
+  nstat('Snelladers in de buurt zoeken…',true);N.raw=await noodFetch(N.pos,15000);
+  await noodRank();
+ }catch(e){nstat(e.message+' Tik op Opnieuw zoeken.')}
+ finally{N.busy=false;btn.disabled=false;btn.innerHTML=NOOD_HTML}
+}
+$('#nood').addEventListener('click',noodSearch);
+$('#nagain').addEventListener('click',noodSearch);
+$('#nclose').addEventListener('click',()=>{$('#noodbox').hidden=true});
+$('#nkw').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||N.busy)return;N.min=+b.dataset.v;LS.set('nmin',N.min);renderNkw();if(N.raw&&N.pos){N.busy=true;try{await noodRank()}catch(err){nstat(err.message)}finally{N.busy=false}}});
+$('#nspeak').addEventListener('click',()=>{const c=N.list&&N.list[0];if(!c)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(`Dichtstbijzijnde snellader: ${c.name}, ${c.drive!=null?Math.max(1,Math.round(c.drive/60))+' minuten rijden':fmtKm(c.dAir/1000)+' kilometer'}, ${c.kw?Math.round(c.kw)+' kilowatt':'vermogen onbekend'}.`);u.lang='nl-NL';speechSynthesis.speak(u)}catch(err){}});
 
 /* ---------- start ---------- */
 renderRecent();
