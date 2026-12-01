@@ -145,6 +145,7 @@ h3{font-size:18px;line-height:1.2;font-weight:800}
 .am{font-size:13px;padding:2px 9px;border-radius:999px;border:1.5px solid var(--line);white-space:nowrap}
 .am.open,.am.yes{border-color:var(--ok);color:var(--ok);font-weight:700}
 .am.closed{opacity:.6;text-decoration:line-through}
+.ambtn{min-height:44px;padding:0 14px;border-radius:10px;border:1.5px solid var(--sign);background:var(--card);color:inherit;font-weight:700;font-size:15px;cursor:pointer}
 .retry{margin-left:8px;min-height:36px;padding:0 12px;border-radius:8px;border:1.5px solid var(--sign);background:none;color:inherit;font-weight:700;cursor:pointer}
 .ams .spin{width:14px;height:14px;border-width:2.5px;margin-right:6px}
 .am.soon{border-color:var(--soon);color:var(--soon);font-weight:700}
@@ -260,7 +261,6 @@ body.working .wn,body.working .winpath{animation:pulse 1.1s ease-in-out infinite
     <label class="tog"><input type="checkbox" id="fccs"><span>Alleen CCS (snelladen voor de EQV)</span></label>
     <label class="tog"><input type="checkbox" id="funk"><span>Ook laders met onbekend vermogen</span></label>
     <label class="tog"><input type="checkbox" id="fgar"><span>Parkeergarages vermijden (hefdak)</span></label>
-    <label class="tog"><input type="checkbox" id="fshop"><span>Liefst met echte supermarkt (boodschappen)</span></label>
     <div class="frow"><label class="lab" for="fh">Hoogte van je bus</label><div class="hrow"><input id="fh" type="number" step="0.01" min="1.5" max="3.5" inputmode="decimal"><span>m</span></div></div>
    </div>
   </details>
@@ -307,7 +307,7 @@ function shopKind(t){if(t.shop==='supermarket')return SMALL_RX.test(`${t.name||'
 function shopLabel(t){return t.amenity==='fuel'?'tankstation':t.shop==='supermarket'?(shopKind(t)==='super'?'supermarkt':'kleine supermarkt'):t.shop==='kiosk'?'kiosk':'buurtwinkel'}
 
 const S={from:null,to:null,route:null,offsetKm:0,ahead:LS.get('ahead',100),win:LS.get('win',25),
- f:Object.assign({minKW:50,ccs:true,unknown:false,maxDist:2,garage:true,height:2.0,shop:false},LS.get('filters',{})),
+ f:Object.assign({minKW:50,ccs:true,unknown:false,maxDist:2,garage:true,height:2.0},LS.get('filters',{}),{shop:false}),
  ocmKey:LS.get('ocmKey',''),cache:new Map(),res:null,busy:false,again:false,place:{},goalPlace:''};
 
 /* ---------- netwerk ---------- */
@@ -598,30 +598,25 @@ async function search(){
   const full=S.f.unknown||S.f.minKW===0,R=S.f.maxDist*1000,key=[a.toFixed(1),b.toFixed(1),R,full,!!S.ocmKey].join('|');
   let base=S.cache.get(key);
   if(!base){
-   status('Laadpalen en omgeving zoeken…');
+   status('Laadpalen zoeken…');
    const coords=pts.map(p=>p.lat.toFixed(5)+','+p.lon.toFixed(5)).join(',');
    const head=`[out:json][timeout:60];nwr["amenity"="charging_station"](around:${R},${coords})->.all;(nwr.all[~"^socket:(type2_combo|ccs|type1_combo)"~"."];nwr.all[~"^(brand|operator|name|network)$"~"${SERVER_RX}",i];nwr.all[~"(output|^maxpower)$"~"."];)->.f;${full?'.all':'.f'} out center tags;`;
-   const amQ=`(nwr.f[~"^socket:(type2_combo|ccs|type1_combo)"~"."];nwr.f[~"^(brand|operator|name|network)$"~"${SERVER_RX}",i];nwr.f[~"(output|^maxpower)$"~"^([5-9][0-9]|[1-9][0-9][0-9])"];)->.fast;.fast out ids;(${amQuery('.fast')})->.am;.am out center tags;`;
    const ocP=S.ocmKey?ocm(pts).catch(e=>{console.warn('OCM',e);return null}):Promise.resolve(null);
-   let ov,withAm=true;
-   try{ov=await overpass(head+amQ)}
-   catch(e){withAm=false;console.warn('gecombineerd',e);status('Kaartserver druk: eerst alleen de laadpalen…');ov=await overpass(head,{start:1})}
-   const oc=await ocP,covered=new Set(),amEls=[],chEls=[];
-   for(const e of ov.elements||[]){if(!e.tags){covered.add(e.type+e.id);continue}(e.tags.amenity==='charging_station'?chEls:amEls).push(e)}
+   const ov=await overpass(head),oc=await ocP;
+   const chEls=(ov.elements||[]).filter(e=>e.tags&&e.tags.amenity==='charging_station');
    let list=cluster(chEls.map(parseOSM).filter(Boolean));
    if(oc)list=mergeOCM(list,oc);
-   if(withAm){const ae=prepEls(amEls);for(const c of list)if(c.mem.some(m=>covered.has(m.type+m.id)))assignAm(c,ae)}
    const i0=atKm(a-3).i,i1=atKm(b+3).i+2;
    list.forEach(c=>{const p=project([c.lat,c.lon],i0,i1);c.dRoute=p.d;c.km=p.km});
    base={list:list.filter(c=>c.km>=a-.5&&c.km<=b+.5)};S.cache.set(key,base);
   }
   const cand=base.list.filter(passes).sort((x,y)=>Math.abs(x.km-target)-Math.abs(y.km-target)).slice(0,40).sort((x,y)=>x.km-y.km);
-  S.res={a,b,target,list:cand,total:base.list.length};renderResults();
+  S.res={a,b,target,list:cand,total:base.list.length};renderResults();$('#lint').classList.remove('stale');
   if(cand.length){
    status('Omrijtijd checken…');
    const dErr=await detours(cand).then(()=>null,e=>e);
    S.res.list=S.res.list.filter(passes);
-   status(`${S.res.list.length} laadlocatie${S.res.list.length===1?'':'s'} tussen ${fmtKm(a-S.offsetKm)} en ${fmtKm(b-S.offsetKm)} km.`+(dErr?' Omrijtijd niet gelukt.':'')+(S.res.list.some(c=>!c.am)?' Omgeving ontbreekt bij een paar laders: tik daar op Ophalen.':''));
+   status(`${S.res.list.length} laadlocatie${S.res.list.length===1?'':'s'} tussen ${fmtKm(a-S.offsetKm)} en ${fmtKm(b-S.offsetKm)} km.`+(dErr?' Omrijtijd niet gelukt.':''));
   }else status('');
   renderResults();
  }catch(e){status(e.message,true,{label:'Opnieuw',fn:search})}
@@ -669,8 +664,8 @@ function syncFilters(){
  const f=S.f;
  $('#kwseg').innerHTML=[[0,'Alle'],[22,'22'],[50,'50'],[100,'100'],[150,'150']].map(([v,l])=>`<button type="button" data-v="${v}" aria-pressed="${v===f.minKW}">${l}${v?' kW':''}</button>`).join('');
  $('#dseg').innerHTML=[1,2,3].map(v=>`<button type="button" data-v="${v}" aria-pressed="${v===f.maxDist}">${v} km</button>`).join('');
- $('#fccs').checked=f.ccs;$('#funk').checked=f.unknown;$('#fgar').checked=f.garage;$('#fshop').checked=!!f.shop;$('#fh').value=f.height.toFixed(2);
- $('#fsum').textContent=[f.minKW?'≥ '+f.minKW+' kW':'alle vermogens',f.ccs?'CCS':'',f.garage?'geen garages':'',f.shop?'supermarkt':''].filter(Boolean).join(' · ');
+ $('#fccs').checked=f.ccs;$('#funk').checked=f.unknown;$('#fgar').checked=f.garage;$('#fh').value=f.height.toFixed(2);
+ $('#fsum').textContent=[f.minKW?'≥ '+f.minKW+' kW':'alle vermogens',f.ccs?'CCS':'',f.garage?'geen garages':''].filter(Boolean).join(' · ');
  LS.set('filters',f);
 }
 function drawBar(){
@@ -695,14 +690,14 @@ function card(c){
  const det=c.detour===undefined?`<span class="b k0">omrijden…</span>`:`<span class="b${c.detour>480?' warn':''}">${detTxt(c)}</span>`;
  const w=[];if(c.farSide)w.push('andere rijrichting?');if(c.garage)w.push(c.garageH?'garage, max '+c.garageH.toFixed(2).replace('.',',')+' m':'parkeergarage?');if(chargerClosed(c))w.push('dicht bij aankomst');if(c.cust)w.push('alleen klanten');if(c.tesla)w.push('Tesla: open voor alle merken?');
  const am=amStatus(c),nm=am?am.filter(a=>a.names.length&&/^(super|klein|koffie|eten)$/.test(a.k)).map(a=>a.l+': '+a.names.join(', ')).slice(0,3):[];
- const amH=am==null?(c.amErr?`<p class="ams muted">Omgeving niet gelukt<button type="button" class="retry" data-retry="1">Opnieuw</button></p>`:S.busy&&S.amBusy?`<p class="ams muted">${SPIN}omgeving laden…</p>`:`<p class="ams muted">Omgeving nog niet opgehaald<button type="button" class="retry" data-retry="1">Ophalen</button></p>`):am.length?`<p class="ams">${am.map(a=>`<span class="am ${a.st}">${a.l}${a.st==='open'?' · open':a.st==='soon'?' · sluit snel':a.st==='closed'?' · dicht':a.st==='unk'?' · ?':''}</span>`).join('')}</p>${nm.length?`<p class="nm">${esc(nm.join(' · '))}</p>`:''}`:`<p class="ams muted">Weinig bekend binnen 300 m</p>`;
+ const amH=am==null?(c.amLoading?`<p class="ams muted">${SPIN}omgeving zoeken…</p>`:`<p class="ams"><button type="button" class="ambtn" data-am="${esc(c.id)}">${c.amErr?'Niet gelukt · opnieuw proberen':'Omgeving bekijken'}</button></p>`):am.length?`<p class="ams">${am.map(a=>`<span class="am ${a.st}">${a.l}${a.st==='open'?' · open':a.st==='soon'?' · sluit snel':a.st==='closed'?' · dicht':a.st==='unk'?' · ?':''}</span>`).join('')}</p>${nm.length?`<p class="nm">${esc(nm.join(' · '))}</p>`:''}`:`<p class="ams muted">Weinig bekend binnen 300 m</p>`;
  const badge=c===S.res.bestPre?'Beste vóór je doel':c===S.res.bestPost?'Beste na je doel':'';
  const info=c.mem.length?`https://www.openstreetmap.org/${c.mem[0].type}/${c.mem[0].id}`:c.ocmUrl;
  const ll=c.lat.toFixed(6)+','+c.lon.toFixed(6);
  return`<li class="st ${cls}${badge?' pick':''}"><div class="km"><b>${fmtKm(c.km-off)}</b><small>km</small></div><i class="dot"></i><div class="card">${badge?`<em class="best">${badge}</em>`:''}
 <h3>${esc(c.name)}</h3>${c.op||c.area?`<p class="meta">${esc([c.op,c.area].filter(Boolean).join(' · '))}</p>`:''}
 <p class="bs">${kwB}${ccsB}${det}<span class="b">~${clock(eta)}</span></p>
-${w.length?`<p class="ws">${w.map(x=>`<span class="b warn">${esc(x)}</span>`).join('')}</p>`:''}${amH}${am&&(am.length||c.cap||c.oh)?`<details class="more"><summary>Meer info over deze stop</summary>${moreHtml(c,am,eta)}</details>`:''}
+${w.length?`<p class="ws">${w.map(x=>`<span class="b warn">${esc(x)}</span>`).join('')}</p>`:''}${amH}${am&&(am.length||c.cap||c.oh)?`<details class="more"${c.openMore?' open':''}><summary>Meer info over deze stop</summary>${moreHtml(c,am,eta)}</details>`:''}
 <p class="acts"><a class="btn" href="https://www.google.com/maps/dir/?api=1&amp;destination=${ll}&amp;travelmode=driving" target="_blank" rel="noopener">Navigeer</a><a class="btn ghost" href="https://waze.com/ul?ll=${ll}&amp;navigate=yes" target="_blank" rel="noopener">Waze</a><button type="button" class="btn ghost" data-map="${esc(c.id)}">Kaart</button></p>
 <p class="rel">${Math.abs(d)<.5?'Precies bij je laaddoel':fmtKm(Math.abs(d))+' km '+(d<0?'vóór':'na')+' je laaddoel'}${c.kwSrc?' · vermogen via Open Charge Map':''}${info?` · <a href="${esc(info)}" target="_blank" rel="noopener">details</a>`:''}</p></div></li>`;
 }
@@ -830,7 +825,6 @@ $('#dseg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)
 $('#fccs').addEventListener('change',e=>{S.f.ccs=e.target.checked;refilter()});
 $('#funk').addEventListener('change',e=>{S.f.unknown=e.target.checked;refilter()});
 $('#fgar').addEventListener('change',e=>{S.f.garage=e.target.checked;refilter()});
-$('#fshop').addEventListener('change',e=>{S.f.shop=e.target.checked;syncFilters();renderResults()});
 $('#fh').addEventListener('change',e=>{const v=parseFloat(String(e.target.value).replace(',','.'));if(v>1&&v<4){S.f.height=v;refilter()}});
 $('#ocm').value=S.ocmKey;
 $('#ocmsave').addEventListener('click',()=>{S.ocmKey=$('#ocm').value.trim();LS.set('ocmKey',S.ocmKey);S.cache.clear();status(S.ocmKey?'Key bewaard; Open Charge Map wordt meegenomen.':'Key verwijderd.');if(S.route)search()});
@@ -845,12 +839,13 @@ $('#mapd').addEventListener('toggle',()=>{LS.set('mapOpen',$('#mapd').open);if($
 $('#fitroute').addEventListener('click',fitRoute);
 $('#fitwin').addEventListener('click',fitWindow);
 $('#alts').addEventListener('click',e=>{const b=e.target.closest('.alt');if(b)pickAlt(+b.dataset.i)});
-$('#lint').addEventListener('click',e=>{const b=e.target.closest('[data-map]');if(b)showOnMap(b.dataset.map);if(e.target.closest('[data-retry]'))retryAm()});
-async function retryAm(){
- if(!S.res||S.busy)return;S.busy=true;S.amBusy=true;busy(true);status('Omgeving ophalen…');S.res.list.forEach(c=>{if(!c.am)c.amErr=false});renderResults();
- try{await enrichAmenities(S.res.list,()=>renderResults());status('Omgeving bijgewerkt.')}
- catch(e){status('De kaartserver is nog druk. Probeer het over een minuutje opnieuw.',true)}
- finally{S.busy=false;S.amBusy=false;busy(false);if(S.res){S.res.list=S.res.list.filter(passes);renderResults()}}
+$('#lint').addEventListener('click',e=>{const b=e.target.closest('[data-map]');if(b)showOnMap(b.dataset.map);const a=e.target.closest('[data-am]');if(a&&S.res){const c=S.res.list.find(x=>x.id===a.dataset.am);if(c)requestAm(c)}});
+const amQueue=[];let amRunning=false;
+function requestAm(c){if(c.am||c.amLoading)return;c.amLoading=true;c.amErr=false;renderResults();amQueue.push(c);pumpAm()}
+async function pumpAm(){
+ if(amRunning)return;amRunning=true;
+ while(amQueue.length){const c=amQueue.shift();try{await amChunk([c]);c.openMore=true}catch(e){c.amErr=true;console.warn('omgeving',e)}c.amLoading=false;renderResults()}
+ amRunning=false;
 }
 document.addEventListener('DOMContentLoaded',()=>{if(S.route)mapRoute(true)});
 
